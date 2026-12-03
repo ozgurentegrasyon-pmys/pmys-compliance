@@ -1,0 +1,555 @@
+{% load static agent_labels %}
+<!doctype html>
+<html data-pm-module="compliance" lang="tr">
+<head>
+<script src="{% static 'pmys-embed.js' %}"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bağlı ajanlar | PMYS Uyumluluk</title>
+
+  <link rel="stylesheet" href="{% static 'vendor/bootstrap-5.3/bootstrap.min.css' %}" />
+
+<style>
+    
+    body { font-size: 0.95rem; }
+    .table { font-size: 0.95rem; }
+    .client-id-text { font-size: 1.05rem; font-weight: 700; color: #566a7f; }
+    .client-subtext { font-size: 0.88rem; color: #a1acb8; }
+    .container-xxl { padding-left: 4rem !important; padding-right: 4rem !important; max-width: 100% !important; }
+    .modal-xl { max-width: 1300px; }
+    .form-label { font-size: 0.95rem !important; margin-bottom: 0.5rem; }
+    .form-select, .form-control { font-size: 0.95rem !important; padding: 0.5rem; }
+
+    .badge-integrity-ok { background-color: #e8fadf; color: #71dd37; border: 1px solid #71dd37; }
+    .badge-integrity-fail { background-color: #ffe5e5; color: #ff3e1d; border: 1px solid #ff3e1d; animation: blinker 1.5s linear infinite; }
+    .badge-integrity-none { background-color: #f1f0f2; color: #8592a3; border: 1px solid #d9dee3; }
+    @keyframes blinker { 50% { opacity: 0.5; } }
+
+    .path-selection-container {
+        display: grid; 
+        grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+        gap: 8px; 
+        background: #f4f5f7; 
+        padding: 14px; 
+        border-radius: 10px; 
+        border: 1px solid #d9dee3;
+    }
+    .path-item {
+        background: white; 
+        padding: 10px; 
+        border-radius: 8px; 
+        border: 1px solid #d9dee3;
+        transition: all 0.2s; 
+        font-size: 0.92rem;
+        display: flex;
+        align-items: center;
+    }
+    .path-item:hover { border-color: #696cff; background: #f0f0ff; transform: translateY(-2px); }
+    .path-item input { margin-right: 8px; width: 18px; height: 18px; }
+
+.terminal-box {
+        background: #1e1e1e; 
+        color: #00ff00; 
+        padding: 20px; 
+        border-radius: 10px;
+        font-family: 'Fira Code', 'Courier New', monospace; 
+        height: 320px; 
+        font-size: 0.95rem;
+        border: 4px solid #333;
+        overflow-y: auto; 
+        line-height: 1.6;
+        box-shadow: inset 0 0 10px #000;
+    }
+    .terminal-box .log-item { margin-bottom: 6px; border-left: 3px solid #444; padding-left: 10px; }
+    .terminal-box .log-info { color: #00d9ff; font-weight: bold; }
+    .terminal-box .log-warn { color: #ffaa00; font-weight: bold; }
+    .terminal-box .log-success { color: #2ecc71; }
+    .terminal-box .log-danger { color: #ff3e1d; }
+    
+    .timer-text { font-size: 2.5rem; font-weight: bold; color: #696cff; margin-top: 5px; letter-spacing: 2px; }
+    .badge { font-size: 0.85rem; padding: 0.5em 0.8em; }
+    .btn-lg { padding: 0.8rem 1.5rem; font-size: 1rem; }
+    
+    .badge-online { background-color: #71dd37; color: #fff; }
+    .badge-offline { background-color: #8592a3; color: #fff; }
+
+    .status-header-card {
+        background: #f8f9fa;
+        border: 1px solid #e4e6e8;
+        border-radius: 12px;
+        padding: 15px;
+        margin-bottom: 20px;
+    }
+
+    .module-selection-box {
+        background: #fff;
+        border: 1px solid #d9dee3;
+        border-radius: 8px;
+        padding: 12px;
+        margin-bottom: 15px;
+    }
+    .module-item {
+        display: flex;
+        align-items: center;
+        padding: 6px 0;
+        font-size: 0.9rem;
+        cursor: pointer;
+    }
+    .module-item input { width: 16px; height: 16px; margin-right: 10px; }
+  </style>
+<link rel="stylesheet" href="{% static 'pmys-embed.css' %}">
+    <link rel="stylesheet" href="/ui/moduller.css">
+</head>
+<body class="pm-embed">
+  <div class="layout-wrapper layout-content-navbar">
+    <div class="layout-container">
+      <div class="layout-page">
+        <div class="content-wrapper">
+          <div class="container-xxl flex-grow-1 container-p-y">
+            <div class="pm-card card shadow-sm border-0">
+              <div class="card-header d-flex justify-content-between align-items-center">
+                <h1 class="pm-sr-only">Bağlı ajanlar</h1>
+                <span class="badge bg-label-secondary">{{ clients|length }} ajan</span>
+              </div>
+              <div class="table-responsive text-nowrap">
+                <table class="table pm-device-table table-hover align-middle">
+                  <thead class="table-light">
+                    <tr>
+                      <th>Ajan / Kullanıcı</th>
+                      <th>Bağlantı durumu</th>
+                      <th>IP adresi</th>
+                      <th>Yetki durumu</th>
+                      <th>İşlem</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for client in clients %}
+                    <tr>
+                      <td>
+                        <div class="d-flex align-items-center">
+                          <div class="avatar me-3">
+                            <span class="avatar-initial rounded bg-label-primary"><svg aria-hidden="true" focusable="false" class="pm-icon"><use href="/ui/ikonlar.svg#monitor"></use></svg></span>
+                          </div>
+                          <div class="d-flex flex-column">
+                            <span class="client-id-text">{{ client.display_name }}</span>
+                            <small class="client-subtext">Sistem kullanıcısı: <b>{{ client.username|default:"Oturum yok" }}</b></small>
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        {% if client.is_online %}
+                          <span class="badge badge-online shadow-sm"><svg aria-hidden="true" focusable="false" class="pm-icon me-1"><use href="/ui/ikonlar.svg#circle"></use></svg> Çevrimiçi</span>
+                        {% else %}
+                          <span class="badge badge-offline"><svg aria-hidden="true" focusable="false" class="pm-icon me-1"><use href="/ui/ikonlar.svg#log-out"></use></svg> Çevrimdışı</span>
+                        {% endif %}
+                        <div class="mt-1 small text-muted">{{ client.current_status|agent_status }}</div>
+                      </td>
+                      <td><span class="badge bg-label-info" style="font-size: 0.9rem;">{{ client.ip_address }}</span></td>
+                      <td>
+                        {% if client.is_active %}
+                          <span class="badge bg-label-success">Aktif</span>
+                        {% else %}
+                          <span class="badge bg-label-secondary">Pasif</span>
+                        {% endif %}
+                      </td>
+                      <td>
+                        <button class="pm-button btn btn-primary shadow-sm" 
+                                data-id="{{ client.client_id }}" data-name="{{ client.display_name }}"
+                                data-online="{{ client.is_online|yesno:'true,false' }}"
+                                data-active="{{ client.is_active|yesno:'true,false' }}" 
+                                data-status="{{ client.current_status|default:'' }}"
+                                data-mode="{{ client.scan_type|lower }}"               
+                                data-scanstart="{% if client.scan_start_time %}{{ client.scan_start_time|date:'Y-m-d\TH:i:s' }}{% else %}none{% endif %}"
+                                data-jointime="{{ client.join_time|date:'d.m.Y H:i' }}"
+                                data-lastscan="{{ client.last_scan|date:'d.m.Y H:i'|default:'İşlem Yok' }}"
+                                data-path="{{ client.scan_path|default:'Belirtilmedi' }}"
+                                data-scanmode="{{ client.scan_mode }}"
+                                data-integrity="{{ client.integrity_status }}"
+                                onclick="openControlModal(this)">
+                            <svg aria-hidden="true" focusable="false" class="pm-icon me-1"><use href="/ui/ikonlar.svg#settings"></use></svg> Yönet
+                        </button>
+                      </td>
+                    </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div class="modal fade" id="clientModal" aria-labelledby="pm-agent-control-title" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+              <div class="modal-dialog modal-xl modal-dialog-centered">
+                <div class="modal-content border-0 shadow-lg">
+                  <div class="modal-header bg-label-primary p-4 border-bottom">
+                    <h2 id="pm-agent-control-title" class="modal-title fw-bold text-dark fs-5"><svg aria-hidden="true" focusable="false" class="pm-icon me-2"><use href="/ui/ikonlar.svg#cpu"></use></svg> Ajan yönetimi ve analiz</h2>
+                    <button type="button" class="pm-close btn-close" data-bs-dismiss="modal" aria-label="Kapat"><svg class="pm-icon" aria-hidden="true" focusable="false"><use href="/ui/ikonlar.svg#x"></use></svg></button>
+                  </div>
+                  <div class="modal-body p-4">
+                    <div class="status-header-card d-flex justify-content-between align-items-center">
+                        <div class="d-flex align-items-center">
+                            <svg aria-hidden="true" focusable="false" class="pm-icon fs-1 text-primary me-3"><use href="/ui/ikonlar.svg#monitor"></use></svg>
+                            <div>
+                                <h3 class="mb-0 fw-bold" id="m-id-display">-</h3>
+                                <div class="d-flex gap-2 mt-1">
+                                    <span id="m-status-badge-display"></span>
+                                    <span id="m-integrity-badge-slot"></span> </div>
+                            </div>
+                        </div>
+                        <div class="text-end">
+                            <div class="text-muted small">Bağlantı zamanı</div>
+                            <div class="fw-bold" id="m-join-display">-</div>
+                        </div>
+                    </div>
+                    <div class="row">
+                      <div class="col-md-3 border-end">
+                        <div class="text-center p-4 mb-4 bg-light rounded-3 shadow-sm border">
+                          <svg aria-hidden="true" focusable="false" class="pm-icon pm-icon-lg text-primary mb-3"><use href="/ui/ikonlar.svg#server"></use></svg>
+                          <span class="text-muted small">Cihaz kimliği</span><strong class="d-block mb-1" id="m-id">-</strong>
+                          <hr>
+                          <div class="text-start small">
+                            <div class="mb-2 text-muted"><b>Son İşlem Zamanı:</b> <span id="m-last-scan" class="text-dark">-</span></div>
+                            <div class="mb-2 text-muted"><b>Son Yöntem:</b> <span id="m-last-mode" class="text-primary">-</span></div>
+                            <div class="text-muted"><b>Son Hedef:</b> <span id="m-last-path" class="text-info" style="word-break: break-all;">-</span></div>
+                          </div>
+                        </div>
+                        <div class="p-1">
+                          <label class="form-label fw-bold" for="m-active">Ajan durumu</label>
+                          <select id="m-active" class="form-select mb-3">
+                            <option value="true"> Aktif</option>
+                            <option value="false"> Pasif</option>
+                          </select>
+                          <label class="form-label fw-bold" for="m-mode">Analiz modu</label>
+                          <select id="m-mode" class="form-select mb-3">
+                            <option value="basic">Temel (hızlı)</option>
+                            <option value="advanced">Gelişmiş (yapay zekâ)</option>
+                            <option value="hybrid">Karma (temel ve Gemma)</option>
+                          </select>
+                          <label class="form-label fw-bold mt-2">Değerlendirme kapsamı</label>
+                          <div class="module-selection-box">
+                            <div class="module-item fw-bold border-bottom mb-2 pb-1">
+                                <input type="checkbox" id="selectAllModules" onclick="toggleAllModules(this)">
+                                <label for="selectAllModules" style="cursor:pointer">Tümünü Seç</label>
+                            </div>
+                            <div class="module-item">
+                                <input type="checkbox" class="mod-cb" id="mod_kvkk">
+                                <label for="mod_kvkk" style="cursor:pointer">KVKK ve GDPR modülü</label>
+                            </div>
+                            <div class="module-item">
+                                <input type="checkbox" class="mod-cb" id="mod_rekabet">
+                                <label for="mod_rekabet" style="cursor:pointer">Rekabet Kanunu Modülü</label>
+                            </div>
+                          </div>
+                          <button class="pm-button btn btn-success w-100 mb-4 fw-bold" onclick="saveAgentSettings()">Ayarları kaydet</button>
+                          <hr>
+                          <button class="pm-button btn btn-label-danger btn-sm w-100" onclick="confirmDeleteAgent()">
+                            <svg aria-hidden="true" focusable="false" class="pm-icon me-1"><use href="/ui/ikonlar.svg#trash-2"></use></svg> Ajanı kaldır
+                          </button>
+                        </div>
+                      </div>
+                      <div class="col-md-9 ps-md-4">
+                        <div id="m-alerts">
+                            <div id="m-off-alert" class="alert alert-danger d-none py-3 fw-bold border-2">
+                                <svg aria-hidden="true" focusable="false" class="pm-icon me-2"><use href="/ui/ikonlar.svg#triangle-alert"></use></svg>Ajan çevrimdışıyken işlem yapılamaz.
+                            </div>
+                            <div id="m-scan-alert" class="alert alert-warning d-none py-3 fw-bold"> Tarama sürüyor.</div>
+                        </div>
+                        <div class="mb-4">
+                            <label class="form-label fw-bold fs-6">Taranacak dizinler</label>
+                            <div class="path-selection-container">
+                                <div class="path-item"><input class="form-check-input path-cb" type="checkbox" value="MASAUSTU" id="c1" checked> <label for="c1">Masaüstü</label></div>
+                                <div class="path-item"><input class="form-check-input path-cb" type="checkbox" value="BELGELER" id="c2"> <label for="c2">Belgeler</label></div>
+                                <div class="path-item"><input class="form-check-input path-cb" type="checkbox" value="INDIRILENLER" id="c3"> <label for="c3">İndirilenler</label></div>
+                                <div class="path-item"><input class="form-check-input path-cb" type="checkbox" value="/etc" id="c4"> <label class="text-danger fw-bold" for="c4">/etc (Sistem)</label></div>
+                                <div class="path-item"><input class="form-check-input path-cb" type="checkbox" value="/var/www" id="c5"> <label class="text-info fw-bold" for="c5">/var</label></div>
+                                <div class="path-item"><input class="form-check-input path-cb" type="checkbox" value="/opt" id="c8"> <label for="c8">/opt</label></div>
+                                <div class="path-item"><input class="form-check-input path-cb" type="checkbox" value="/home" id="c6"> <label for="c6">/home</label></div>
+                                <div class="path-item"><input class="form-check-input path-cb" type="checkbox" value="ALL" id="c7"> <label class="text-warning fw-bold" for="c7">TAM TARAMA</label></div>
+                            </div>
+                        </div>
+                        <div class="mb-4">
+                            <label class="form-label fw-bold" for="m-custom-path">Özel dosya veya dizin yolu</label>
+                            <div class="input-group">
+                              <span class="input-group-text"><svg aria-hidden="true" focusable="false" class="pm-icon"><use href="/ui/ikonlar.svg#folder-open"></use></svg></span>
+                              <input type="text" id="m-custom-path" class="form-control" placeholder="/ornek/dosya.pdf">
+                            </div>
+                        </div>
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-8">
+                                <button id="m-start-btn" class="pm-button btn btn-primary btn-lg w-100 shadow" onclick="executeAction('start')">
+                                  <svg aria-hidden="true" focusable="false" class="pm-icon me-2 fs-4"><use href="/ui/ikonlar.svg#play"></use></svg> Analizi başlat
+                                </button>
+                            </div>
+                            <div class="col-md-4">
+                                <button id="m-stop-btn" class="pm-button btn btn-outline-danger btn-lg w-100" onclick="executeAction('cancel')">Durdur</button>
+                            </div>
+                        </div>
+                        <div class="row align-items-stretch">
+                            <div class="col-md-8">
+                                <div class="terminal-box" id="m-terminal">
+                                    <div class="log-item">Bu oturumda henüz işlem yapılmadı.</div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                              <div class="pm-card card border h-100 d-flex flex-column align-items-center justify-content-center p-3 bg-light shadow-sm">
+                                <div class="text-muted small fw-bold mb-1">İŞLEM SÜRESİ</div>
+                                <div id="m-timer" class="timer-text">00:00:00</div>
+                                <div id="m-scan-status-text" class="badge bg-label-secondary mt-3 fs-6 w-100">Beklemede</div>
+                                <a href="{% url 'reports-page' %}" class="pm-button btn btn-outline-info w-100 mt-3">
+                                  <svg aria-hidden="true" focusable="false" class="pm-icon me-1"><use href="/ui/ikonlar.svg#file-text"></use></svg> Raporları Gör
+                                </a>
+                              </div>
+                            </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <input type="hidden" id="m-client-id-hidden">
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="{% static 'vendor/libs/jquery/jquery.js' %}"></script>
+  <script src="{% static 'vendor/bootstrap-5.3/bootstrap.bundle.min.js' %}"></script>
+<script>const storageLogs = JSON.parse(localStorage.getItem("agent_terminal_cache")) || {};
+
+const terminalLogs = new Map(Object.entries(storageLogs));
+
+let timerVar = null;
+document.getElementById("clientModal").addEventListener("hidden.bs.modal", () => {
+    clearInterval(timerVar);
+    timerVar = null;
+});
+
+function syncToStorage() {
+    const obj = Object.fromEntries(terminalLogs);
+    localStorage.setItem("agent_terminal_cache", JSON.stringify(obj));
+}
+
+function openControlModal(btn) {
+    try {
+        const clientId = btn.getAttribute("data-id");
+        const isOnline = btn.getAttribute("data-online");
+        const scanStartTimeStr = btn.getAttribute("data-scanstart");
+        const joinTime = btn.getAttribute("data-jointime");
+        const lastScanVal = btn.getAttribute("data-lastscan");
+        const lastPathVal = btn.getAttribute("data-path") || "Yok";
+        const integrity = btn.getAttribute("data-integrity");
+        const offAlert = document.getElementById("m-off-alert");
+        const scanAlert = document.getElementById("m-scan-alert");
+        const scanMode = (btn.getAttribute("data-scanmode") || "").toUpperCase();
+        const currentMode = (btn.getAttribute("data-mode") || "basic").toLowerCase().trim();
+        const isActive = btn.getAttribute("data-active");
+        const kvkkCb = document.getElementById("mod_kvkk");
+        const rekabetCb = document.getElementById("mod_rekabet");
+        const selectAllCb = document.getElementById("selectAllModules");
+        kvkkCb.checked = false;
+        rekabetCb.checked = false;
+        selectAllCb.checked = false;
+        if (scanMode.includes("3") || scanMode.includes("KVKK") && scanMode.includes("REKABET")) {
+            kvkkCb.checked = true;
+            rekabetCb.checked = true;
+            selectAllCb.checked = true;
+        } else if (scanMode.includes("2") || scanMode.includes("REKABET")) {
+            rekabetCb.checked = true;
+        } else if (scanMode.includes("1") || scanMode.includes("KVKK")) {
+            kvkkCb.checked = true;
+        }
+        const elements = {
+            idDisplay: document.getElementById("m-id-display"),
+            idSmall: document.getElementById("m-id"),
+            join: document.getElementById("m-join-display"),
+            hiddenId: document.getElementById("m-client-id-hidden"),
+            timer: document.getElementById("m-timer"),
+            statusBadge: document.getElementById("m-status-badge-display"),
+            integrityBadge: document.getElementById("m-integrity-badge-slot"),
+            startBtn: document.getElementById("m-start-btn"),
+            stopBtn: document.getElementById("m-stop-btn"),
+            scanStatus: document.getElementById("m-scan-status-text"),
+            terminal: document.getElementById("m-terminal"),
+            lastScan: document.getElementById("m-last-scan"),
+            lastMode: document.getElementById("m-last-mode"),
+            lastPath: document.getElementById("m-last-path"),
+            selectMode: document.getElementById("m-mode"),
+            selectActive: document.getElementById("m-active")
+        };
+        elements.idDisplay.innerText = btn.dataset.name || clientId;
+        elements.idSmall.innerText = clientId;
+        elements.join.innerText = joinTime;
+        elements.hiddenId.value = clientId;
+        elements.lastScan.innerText = lastScanVal;
+        elements.lastMode.innerText = ({basic: "Temel", advanced: "Gelişmiş", hybrid: "Karma"})[currentMode] || currentMode;
+        elements.lastPath.innerText = lastPathVal;
+        if (currentMode) elements.selectMode.value = currentMode;
+        if (isActive) elements.selectActive.value = isActive;
+        if (integrity === "fail") {
+            elements.integrityBadge.innerHTML = '<span class="badge badge-integrity-fail"><svg aria-hidden="true" focusable="false" class="pm-icon me-1"><use href="/ui/ikonlar.svg#shield-x"></use></svg> Bütünlük ihlali</span>';
+        } else if (integrity === "ok") {
+            elements.integrityBadge.innerHTML = '<span class="badge badge-integrity-ok"><svg aria-hidden="true" focusable="false" class="pm-icon me-1"><use href="/ui/ikonlar.svg#shield-check"></use></svg> Bütünlük doğrulandı</span>';
+        } else {
+            elements.integrityBadge.innerHTML = '<span class="badge badge-integrity-none"><svg aria-hidden="true" focusable="false" class="pm-icon me-1"><use href="/ui/ikonlar.svg#circle-help"></use></svg> Bütünlük verisi yok</span>';
+        }
+        elements.terminal.innerHTML = terminalLogs.get(clientId) || `
+                                    <div class="log-item">Bu oturumda henüz işlem yapılmadı.</div>`;
+        if (scanStartTimeStr && scanStartTimeStr !== "none") {
+            elements.startBtn.disabled = true;
+            elements.stopBtn.disabled = false;
+            elements.scanStatus.className = "badge bg-label-warning mt-3 fs-6 w-100";
+            elements.scanStatus.innerText = "Tarama sürüyor";
+            startTimer(scanStartTimeStr);
+        } else {
+            if (timerVar) clearInterval(timerVar);
+            elements.startBtn.disabled = isOnline !== "true";
+            elements.stopBtn.disabled = true;
+            elements.scanStatus.className = "badge bg-label-secondary mt-3 fs-6 w-100";
+            elements.scanStatus.innerText = "Beklemede";
+            elements.timer.innerText = "00:00:00";
+            elements.timer.style.color = "var(--pm-accent)";
+        }
+        if (isOnline === "true") {
+            elements.statusBadge.innerHTML = '<span class="badge bg-label-success"><svg aria-hidden="true" focusable="false" class="pm-icon me-1"><use href="/ui/ikonlar.svg#circle"></use></svg> Çevrimiçi</span>';
+            offAlert.classList.add("d-none");
+        } else {
+            elements.statusBadge.innerHTML = '<span class="badge bg-label-secondary"><svg aria-hidden="true" focusable="false" class="pm-icon me-1"><use href="/ui/ikonlar.svg#log-out"></use></svg> Çevrimdışı</span>';
+            offAlert.classList.remove("d-none");
+        }
+        const modalInstance = bootstrap.Modal.getOrCreateInstance(document.getElementById("clientModal"));
+        modalInstance.show();
+    } catch (error) {
+        console.error("Modal hatası:", error);
+    }
+}
+
+function startTimer(startTimeStr) {
+    if (timerVar) clearInterval(timerVar);
+    const startTime = new Date(startTimeStr).getTime();
+    timerVar = setInterval((() => {
+        const now = (new Date).getTime();
+        let diff = Math.floor((now - startTime) / 1e3);
+        if (diff < 0) diff = 0;
+        const h = Math.floor(diff / 3600).toString().padStart(2, "0");
+        const m = Math.floor(diff % 3600 / 60).toString().padStart(2, "0");
+        const s = (diff % 60).toString().padStart(2, "0");
+        const el = document.getElementById("m-timer");
+        if (el) {
+            el.innerText = `${h}:${m}:${s}`;
+            el.style.color = "var(--pm-danger)";
+        }
+    }), 1e3);
+}
+
+function executeAction(action) {
+    const clientId = document.getElementById("m-client-id-hidden").value;
+    const terminalEl = document.getElementById("m-terminal");
+    const selectedMode = document.getElementById("m-mode").value;
+    const isKvkk = document.getElementById("mod_kvkk").checked;
+    const isRekabet = document.getElementById("mod_rekabet").checked;
+    let moduleCode = 1;
+    if (isKvkk && isRekabet) moduleCode = 3; else if (isRekabet) moduleCode = 2; else moduleCode = 1;
+    const startBtn = document.getElementById("m-start-btn");
+    const stopBtn = document.getElementById("m-stop-btn");
+    const scanStatus = document.getElementById("m-scan-status-text");
+    let paths = [];
+    document.querySelectorAll(".path-cb:checked").forEach((c => paths.push(c.value)));
+    const custom = document.getElementById("m-custom-path").value;
+    if (custom) paths.push(custom);
+    if (action === "start" && paths.length === 0) {
+        alert("Lütfen en az bir tarama dizini seçin.");
+        return;
+    }
+    startBtn.disabled = true;
+    stopBtn.disabled = true;
+    fetch("/update-client-scan/", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "X-CSRFToken": "{{ csrf_token }}"
+        },
+        body: JSON.stringify({
+            client_id: clientId,
+            action: action,
+            path: paths.join(","),
+            scan_type: selectedMode,
+            module_code: moduleCode
+        })
+    }).then((r => r.json())).then((data => {
+        if (data.success) {
+            const now = new Date;
+            const ts = `[${now.getHours().toString().padStart(2, "0")}:${now.getMinutes().toString().padStart(2, "0")}:${now.getSeconds().toString().padStart(2, "0")}]`;
+            if (action === "start") {
+                let logHtml = `<div class="log-item log-info">> ${ts} ANALİZ EMRİ GÖNDERİLDİ.</div>`;
+                logHtml += `<div class="log-item">> -- Mod: ${selectedMode.toUpperCase()} | Modül: ${moduleCode}</div>`;
+                logHtml += `<div class="log-item">> -- Hedefler: ${paths.join("; ")}</div>`;
+                logHtml += `<div class="log-item log-success">> ${ts} Tarama motoru asenkron olarak tetiklendi.</div>`;
+                terminalEl.innerHTML += logHtml;
+                scanStatus.className = "badge bg-label-warning mt-3 fs-6 w-100";
+                scanStatus.innerText = "Tarama sürüyor";
+                stopBtn.disabled = false;
+                startTimer((new Date).toISOString());
+            } else {
+                terminalEl.innerHTML += `<div class="log-item log-danger">> ${ts} DURDURMA SİNYALİ: Kullanıcı tarafından kesildi.</div>`;
+                terminalEl.innerHTML += `<div class="log-item">> ${ts} İş parçacıkları sonlandırılıyor...</div>`;
+                if (timerVar) clearInterval(timerVar);
+                scanStatus.className = "badge bg-label-secondary mt-3 fs-6 w-100";
+                scanStatus.innerText = "Durduruldu";
+                startBtn.disabled = false;
+                stopBtn.disabled = true;
+            }
+            terminalLogs.set(clientId, terminalEl.innerHTML);
+            syncToStorage();
+        } else {
+            const ts = `[${(new Date).toLocaleTimeString("tr-TR")}]`;
+            terminalEl.innerHTML += `<div class="log-item log-danger">> ${ts} HATA: ${data.message}</div>`;
+            startBtn.disabled = false;
+        }
+        terminalEl.scrollTop = terminalEl.scrollHeight;
+    })).catch((err => {
+        console.error("İşlem hatası:", err);
+        startBtn.disabled = false;
+    }));
+}
+
+function saveAgentSettings() {
+    const clientId = document.getElementById("m-client-id-hidden").value;
+    const isActive = document.getElementById("m-active").value;
+    const mode = document.getElementById("m-mode").value;
+    const isKvkk = document.getElementById("mod_kvkk").checked;
+    const isRekabet = document.getElementById("mod_rekabet").checked;
+    let moduleCode = 1;
+    if (isKvkk && isRekabet) moduleCode = 3; else if (isRekabet) moduleCode = 2; else moduleCode = 1;
+    const payload = {
+        client_id: clientId,
+        is_active: isActive === "true",
+        scan_type: mode,
+        module_code: moduleCode,
+        notify_agent: isActive === "true"
+    };
+    fetch("/clients/", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "X-CSRFToken": "{{ csrf_token }}"
+        },
+        body: JSON.stringify(payload)
+    }).then((() => window.location.reload()));
+}
+
+function confirmDeleteAgent() {
+    const clientId = document.getElementById("m-client-id-hidden").value;
+    if (confirm(`Ajan (${clientId}) silinecektir. Emin misiniz?`)) {
+        fetch(`/delete-client/${clientId}/`, {
+            method: "POST",
+            headers: {
+                "X-CSRFToken": "{{ csrf_token }}"
+            }
+        }).then((() => location.reload()));
+    }
+}
+
+function toggleAllModules(source) {
+    const checkboxes = document.getElementsByClassName("mod-cb");
+    for (let i = 0; i < checkboxes.length; i++) checkboxes[i].checked = source.checked;
+}</script>
+</body>
+</html>

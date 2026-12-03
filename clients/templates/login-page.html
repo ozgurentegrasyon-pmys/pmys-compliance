@@ -1,0 +1,104 @@
+{% load static %}
+
+<!doctype html>
+<html data-pm-module="compliance" lang="tr">
+<head>
+<script src="{% static 'pmys-embed.js' %}"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vigilance AI | Giriş Yap</title>
+
+<link rel="stylesheet" href="{% static 'vendor/bootstrap-5.3/bootstrap.min.css' %}" />
+
+<style>
+    
+    .auth-brand {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 2rem;
+    }
+
+    .auth-brand .pm-icon {
+      font-size: 3.5rem;
+      color: var(--pm-accent); 
+      margin-bottom: 0.5rem;
+    }
+
+    .auth-brand h3 {
+      font-weight: 800;
+      color: var(--pm-ink);
+      letter-spacing: -0.5px;
+      margin: 0;
+    }
+
+    .btn-primary {
+      background-color: var(--pm-accent) !important;
+      border-color: var(--pm-accent) !important;
+      color: var(--pm-on-accent) !important;
+      font-weight: 700;
+    }
+
+    .btn-primary:hover {
+      background-color: var(--pm-accent) !important;
+      border-color: var(--pm-accent) !important;
+      color: var(--pm-on-accent) !important;
+    }
+
+    .form-label {
+      font-weight: 600;
+      text-transform: uppercase;
+      font-size: 0.75rem;
+      color: var(--pm-muted);
+    }
+
+    .card {
+      border-top: 5px solid var(--pm-accent); 
+    }
+  </style>
+
+<link rel="stylesheet" href="{% static 'pmys-embed.css' %}">
+    <link rel="stylesheet" href="/ui/moduller.css">
+</head>
+<body class="pm-embed">
+  <div class="layout-wrapper layout-content-navbar">
+    <div class="container-xxl">
+      <div class="authentication-wrapper authentication-basic container-p-y">
+        <div class="authentication-inner">
+          <div class="pm-card card">
+            <div class="card-body">
+              <div class="auth-brand">
+                <svg aria-hidden="true" focusable="false" class="pm-icon"><use href="/ui/ikonlar.svg#activity"></use></svg>
+                <h1 class="pm-page-title">Uyumluluk modülüne giriş</h1>
+                <small class="text-muted">Güvenli Denetim Paneli</small>
+              </div>
+              <form id="formAuthentication" class="mb-3" method="post">
+                {% csrf_token %}
+                <div class="mb-3">
+                  <label for="username" class="form-label">Kullanıcı Adı</label>
+                  <input type="text" class="form-control" id="username" name="username" autocomplete="username" placeholder="Kullanıcı adınızı girin" autofocus required>
+                </div>
+                <div class="mb-4">
+                  <label for="password" class="form-label">Parola</label>
+                  <input type="password" class="form-control" id="password" name="password" autocomplete="current-password" placeholder="············" required>
+                </div>
+                <div class="mb-3">
+                  <button class="pm-button btn btn-primary d-grid w-100 py-2 fs-5 rounded-2" type="submit">Sisteme Giriş Yap</button>
+                </div>
+              </form>
+              <p class="text-center">
+                <span class="small">© 2026 Özgür Entegrasyon</span>
+              </p>
+            </div>
+          </div>
+          </div>
+      </div>
+    </div>
+  </div>
+  <script src="{% static 'vendor/libs/jquery/jquery.js' %}"></script>
+  
+  <script src="{% static 'vendor/bootstrap-5.3/bootstrap.bundle.min.js' %}"></script>
+
+</body>
+</html>

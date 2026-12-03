@@ -1,0 +1,437 @@
+{% load static i18n agent_labels %}
+<!doctype html>
+<html data-pm-module="compliance" lang="tr" class="light-style layout-menu-fixed" dir="ltr" data-theme="theme-default">
+<head>
+<script src="{% static 'pmys-embed.js' %}"></script>
+<script src="{% static 'pmys-charts.js' %}"></script>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Canlı İzleme Merkezi | PMYS Uyumluluk</title>
+
+<link rel="stylesheet" href="{% static 'vendor/bootstrap-5.3/bootstrap.min.css' %}" />
+
+<link rel="stylesheet" href="{% static 'vendor/libs/apex-charts/apex-charts.css' %}" />
+    
+    <style>
+        :root { --primary-color: var(--pm-accent); --card-shadow: 0 2px 6px 0 rgba(67, 89, 113, 0.12); --bg-light-gray: var(--pm-bg); }
+        #layout-menu a { text-decoration: none !important; box-shadow: none !important; }
+        body { background-color: var(--bg-light-gray) !important; }
+ 
+        .container-xxl { 
+            padding-left: 1.5rem !important; 
+            padding-right: 1.5rem !important; 
+            max-width: 1670px !important; 
+            margin-left: auto !important;
+            margin-right: auto !important;
+        }
+        .kpi-card { border-bottom: 4px solid transparent; transition: all 0.2s ease-in-out; border-radius: 0.5rem; position: relative; }
+        .kpi-card:hover { transform: translateY(-3px); box-shadow: 0 4px 12px 0 rgba(67, 89, 113, 0.15); }
+        .kpi-total { border-bottom-color: var(--primary-color); }
+        .kpi-kvkk { border-bottom-color: var(--pm-danger); }
+        .kpi-rekabet { border-bottom-color: var(--pm-info); }
+        .kpi-active { border-bottom-color: var(--pm-success); }
+        .kpi-value { font-size: 1.8rem; font-weight: 700; color: var(--pm-ink); margin: 0.5rem 0; }
+        .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+        .online { background-color: var(--pm-success); box-shadow: 0 0 8px var(--pm-success); }
+        .offline { background-color: var(--pm-muted); }
+        .chart-container { position: relative; height: 300px; width: 100%; }
+        .greeting-card { background: linear-gradient(to right, var(--pm-accent), var(--pm-accent)); color: white; border: none; }
+        .btn-view-detail { padding: 2px 8px; font-size: 0.7rem; margin-top: 5px; }
+        
+        .integrity-ok { background-color: var(--pm-success-soft); border: 1px solid var(--pm-success); transition: all 0.3s ease; }
+        .bg-integrity-success { background-color: var(--pm-success-soft) !important; border: 1px solid var(--pm-success) !important; }
+        .bg-integrity-danger { background-color: var(--pm-danger-soft) !important; border: 1px solid var(--pm-danger) !important; animation: pulse-red 2s infinite; }
+
+        @keyframes pulse-red {
+            0% { box-shadow: 0 0 0 0 rgba(255, 62, 29, 0.4); }
+            70% { box-shadow: 0 0 0 10px rgba(255, 62, 29, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(255, 62, 29, 0); }
+        }
+        .animate-arrow {
+            animation: slide-right 0.25s infinite alternate;
+        }
+        @keyframes slide-right {
+            from { transform: translateX(0); }
+            to { transform: translateX(5px); }
+        }
+
+.integrity-card:hover {
+            transform: scale(1.02);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1) !important;
+        }
+    </style>
+<link rel="stylesheet" href="{% static 'pmys-embed.css' %}">
+    <link rel="stylesheet" href="/ui/moduller.css">
+</head>
+<body class="pm-embed">
+    <div class="layout-wrapper layout-content-navbar">
+        <div class="layout-container">
+            <div class="layout-page">
+                <div class="content-wrapper">
+                    <div class="container-xxl flex-grow-1 container-p-y">
+                        <div class="row mb-4">
+                            <div class="col-md-8">
+                                <div class="pm-card card greeting-card h-100 shadow-none">
+                                    <div class="card-body d-flex justify-content-between align-items-center">
+                                        <div>
+                                            <h1 class="pm-page-title">Sistem durumu</h1>
+                                            <p class="mb-0 opacity-75">
+                                                Şu anda sistemde kayıtlı <strong>{{ total_clients_count }}</strong> cihaz bulunuyor. 
+                                                Son 24 saat içinde <strong>{{ scanned_clients_count|default:"0" }}</strong> cihaz tarama yaptı 
+                                                ve <strong>{{ recent_violations_count|default:"0" }}</strong> yeni ihlal saptandı.
+                                            </p>
+                                        </div>
+                                        <button class="pm-button btn btn-white btn-sm text-primary fw-bold" onclick="window.location.reload();">
+                                            <svg aria-hidden="true" focusable="false" class="pm-icon me-1"><use href="/ui/ikonlar.svg#refresh-cw"></use></svg> Yenile
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <a class="pm-card card h-100 integrity-card shadow-none bg-integrity-{{ integrity_status }}" href="{% url 'integrity-page' %}">
+                                    <div class="card-body d-flex align-items-center justify-content-between">
+                                        <div style="flex-grow: 1;">
+                                            <h2 class="mb-1 fw-bold {% if integrity_status == 'danger' %}text-danger{% else %}text-success{% endif %}">
+                                                Ajan yazılım bütünlüğü
+                                            </h2>
+                                            
+                                            {% if integrity_status == 'danger' %}
+                                                <div class="d-flex align-items-center mt-2">
+                                                    <div class="badge bg-danger p-2 me-2">
+                                                        <svg aria-hidden="true" focusable="false" class="pm-icon fs-5"><use href="/ui/ikonlar.svg#triangle-alert"></use></svg>
+                                                    </div>
+                                                    <div>
+                                                        <small class="text-danger d-block fw-bold text-uppercase" style="font-size: 0.75rem; line-height: 1;">
+                                                            {{ integrity_count }} CİHAZ TEHLİKEDE!
+                                                        </small>
+                                                        <span class="text-dark fw-semibold" style="font-size: 0.85rem;">
+                                                            Hemen İncele <svg aria-hidden="true" focusable="false" class="pm-icon"><use href="/ui/ikonlar.svg#arrow-right"></use></svg>
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            {% else %}
+                                                <small class="text-muted d-block mt-1 fw-bold text-uppercase" style="font-size: 0.65rem;">
+                                                    <svg aria-hidden="true" focusable="false" class="pm-icon me-1 text-success"><use href="/ui/ikonlar.svg#shield-check"></use></svg> Tüm ajanlarda bütünlük doğrulandı
+                                                </small>
+                                            {% endif %}
+                                        </div>
+                                        <div class="d-flex align-items-center">
+                                            <div class="integrity-icon text-center">
+                                                {% if integrity_status == 'danger' %}
+                                                    <svg aria-hidden="true" focusable="false" class="pm-icon text-danger" style="font-size: 3.5rem;"><use href="/ui/ikonlar.svg#shield-x"></use></svg>
+                                                {% else %}
+                                                    <svg aria-hidden="true" focusable="false" class="pm-icon text-success" style="font-size: 3.5rem;"><use href="/ui/ikonlar.svg#shield-check"></use></svg>
+                                                {% endif %}
+                                            </div>
+                                            {% if integrity_status == 'danger' %}
+                                            <div class="ms-2">
+                                                <svg aria-hidden="true" focusable="false" class="pm-icon text-danger fs-2 fw-bold animate-arrow"><use href="/ui/ikonlar.svg#chevron-right"></use></svg>
+                                            </div>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                </a>
+                            </div>
+                        </div>
+                        <div class="row g-4 mb-4">
+                            <div class="col-sm-6 col-xl-3">
+                                <div class="pm-card card kpi-card kpi-total h-100 p-3 shadow-none border">
+                                    <div class="d-flex justify-content-between align-items-start">
+                                        <div>
+                                            <small class="text-muted fw-semibold d-block mb-1">TOPLAM İHLAL</small>
+                                            <strong class="pm-metric kpi-value">{{ stats.total_violations }}</strong>
+                                            <span class="text-danger small fw-medium"><svg aria-hidden="true" focusable="false" class="pm-icon"><use href="/ui/ikonlar.svg#arrow-up"></use></svg> Kritik</span>
+                                        </div>
+                                        <div class="avatar bg-label-primary p-2 rounded">
+                                            <svg aria-hidden="true" focusable="false" class="pm-icon pm-icon-md"><use href="/ui/ikonlar.svg#shield"></use></svg>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-sm-6 col-xl-3">
+                                <div class="pm-card card kpi-card kpi-kvkk h-100 p-3 shadow-none border">
+                                    <div class="d-flex justify-content-between align-items-start">
+                                        <div>
+                                            <small class="text-muted fw-semibold d-block mb-1">KVKK BULGUSU</small>
+                                            <strong class="pm-metric kpi-value text-danger">{{ stats.kvkk_count|default:"0" }}</strong>
+                                            <a href="{% url 'reports-page' %}" class="pm-button btn btn-outline-danger btn-view-detail fw-bold">Ayrıntılar</a>
+                                        </div>
+                                        <div class="avatar bg-label-danger p-2 rounded">
+                                            <svg aria-hidden="true" focusable="false" class="pm-icon pm-icon-md"><use href="/ui/ikonlar.svg#user-round"></use></svg>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-sm-6 col-xl-3">
+                                <div class="pm-card card kpi-card kpi-rekabet h-100 p-3 shadow-none border">
+                                    <div class="d-flex justify-content-between align-items-start">
+                                        <div>
+                                            <small class="text-muted fw-semibold d-block mb-1">REKABET BULGUSU</small>
+                                            <strong class="pm-metric kpi-value text-info">{{ stats.rekabet_count|default:"0" }}</strong>
+                                            <a href="{% url 'competition-page' %}" class="pm-button btn btn-outline-info btn-view-detail fw-bold">Ayrıntılar</a>
+                                        </div>
+                                        <div class="avatar bg-label-info p-2 rounded">
+                                            <svg aria-hidden="true" focusable="false" class="pm-icon pm-icon-md"><use href="/ui/ikonlar.svg#activity"></use></svg>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-sm-6 col-xl-3">
+                                <div class="pm-card card kpi-card kpi-active h-100 p-3 shadow-none border">
+                                    <div class="d-flex justify-content-between align-items-start">
+                                        <div>
+                                            <small class="text-muted fw-semibold d-block mb-1">AJANLAR</small>
+                                            <strong class="pm-metric kpi-value text-success">{{ agents.count|default:"0" }}</strong>
+                                            <a href="{% url 'clients-page' %}" class="pm-button btn btn-outline-success btn-view-detail fw-bold">AJAN LİSTESİ</a>
+                                        </div>
+                                        <div class="avatar bg-label-success p-2 rounded">
+                                            <svg aria-hidden="true" focusable="false" class="pm-icon pm-icon-md"><use href="/ui/ikonlar.svg#radar"></use></svg>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row g-4 mb-4">
+                            <div class="col-lg-4">
+                                <div class="pm-card card h-100 border-0 shadow-sm">
+                                    <div class="card-header d-flex align-items-center justify-content-between">
+                                        <h2 class="m-0 fw-bold"><svg aria-hidden="true" focusable="false" class="pm-icon me-2"><use href="/ui/ikonlar.svg#chart-pie"></use></svg>Bulgu türleri</h2>
+                                    </div>
+                                    <div class="card-body">
+                                        <div class="chart-container" style="height: 300px;">
+                                            {% if not risk_distribution %}<p class="pm-chart-empty">Henüz bulgu kaydedilmedi.</p>{% endif %}
+                                            <canvas id="riskPolarChart" role="img" aria-label="Bulgu türü dağılımı"></canvas>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-lg-4">
+                                <div class="pm-card card h-100 border-0 shadow-sm">
+                                    <div class="card-header d-flex align-items-center justify-content-between">
+                                        <h2 class="m-0 fw-bold"><svg aria-hidden="true" focusable="false" class="pm-icon me-2"><use href="/ui/ikonlar.svg#monitor"></use></svg>En çok bulgusu olan cihazlar</h2>
+                                        <span class="badge bg-label-warning">Kritik</span>
+                                    </div>
+                                    <div class="card-body">
+                                        <div class="chart-container" style="height: 300px;">
+                                            {% if not top_violators %}<p class="pm-chart-empty">Henüz bulgu kaydedilmedi.</p>{% endif %}
+                                            <canvas id="topViolatorsChart" role="img" aria-label="Cihazlara göre bulgu sayısı"></canvas>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-lg-4">
+                                <div class="pm-card card h-100 border-0 shadow-sm">
+                                    <div class="card-header d-flex align-items-center justify-content-between">
+                                        <h2 class="m-0 fw-bold"><svg aria-hidden="true" focusable="false" class="pm-icon me-2 text-danger"><use href="/ui/ikonlar.svg#triangle-alert"></use></svg>Risk düzeyleri</h2>
+                                    </div>
+                                    <div class="card-body">
+                                        <div class="chart-container" style="height: 300px;">
+                                            {% if not risk_distribution %}<p class="pm-chart-empty">Henüz bulgu kaydedilmedi.</p>{% endif %}
+                                            <canvas id="riskDensityChart" role="img" aria-label="Risk düzeylerine göre bulgular"></canvas>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row g-4 mb-4">
+                            <div class="col-lg-8">
+                                <div class="pm-card card h-100 shadow-none border">
+                                    <div class="card-header d-flex align-items-center justify-content-between bg-light">
+                                        <h2 class="m-0 fw-bold text-primary"><svg aria-hidden="true" focusable="false" class="pm-icon me-2"><use href="/ui/ikonlar.svg#file-text"></use></svg>Son Bulgular</h2>
+                                    </div>
+                                    <div class="table-responsive">
+                                        <table class="table pm-device-table table-sm table-hover">
+                                            <thead>
+                                                <tr>
+                                                    <th>Ajan Adı</th>
+                                                    <th>Dosya / Kaynak</th>
+                                                    <th>Tür</th>
+                                                    <th>Zaman</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {% for v in recent_detailed_violations %}
+                                                <tr>
+                                                    <td><span class="badge bg-label-secondary">{{ v.client.display_name }}</span></td>
+                                                    <td>
+                                                        <small class="text-truncate d-inline-block" style="max-width: 250px;" title="{{ v.file_path }}">
+                                                            {{ v.file_path|default:"Dosya Bilgisi Yok" }}
+                                                        </small>
+                                                    </td>
+                                                    <td><span class="badge bg-label-danger">{{ v.pii_type }}</span></td>
+                                                    <td><small class="text-muted">{% language "tr" %}{{ v.detected_at|timesince }}{% endlanguage %} önce</small></td>
+                                                </tr>
+                                                {% empty %}
+                                                <tr><td colspan="4" class="text-center">Kayıt bulunamadı.</td></tr>
+                                                {% endfor %}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-lg-4">
+                                <div class="pm-card card h-100 shadow-none border">
+                                    <div class="card-header d-flex align-items-center justify-content-between bg-light">
+                                        <h2 class="m-0 fw-bold text-dark"><svg aria-hidden="true" focusable="false" class="pm-icon me-2"><use href="/ui/ikonlar.svg#list"></use></svg>Son sistem kayıtları</h2>
+                                    </div>
+                                    <div class="card-body p-0">
+                                        <ul class="list-group list-group-flush">
+                                            {% for log in recent_logs %}
+                                            <li class="list-group-item d-flex justify-content-between align-items-center border-0 border-bottom">
+                                                <div class="d-flex align-items-center">
+                                                    <div class="badge rounded-pill bg-label-success me-3"><svg aria-hidden="true" focusable="false" class="pm-icon"><use href="/ui/ikonlar.svg#check"></use></svg></div>
+                                                    <div>
+                                                        <h6 class="mb-0" style="font-size: 0.8rem;">{{ log.display_name }}</h6>
+                                                        <small class="text-muted">Son Tarama: {{ log.last_scan|date:"H:i" }}</small>
+                                                    </div>
+                                                </div>
+                                                <span class="badge bg-label-primary" style="font-size: 0.6rem;">Aktif</span>
+                                            </li>
+                                            {% empty %}
+                                            <li class="list-group-item text-center text-muted">Aktivite yok.</li>
+                                            {% endfor %}
+                                        </ul>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="pm-card card shadow-none border">
+                            <div class="card-header border-bottom bg-light">
+                                <div class="d-flex justify-content-between align-items-center row">
+                                    <div class="col-md-6"><h2 class="card-title mb-0 fw-bold text-primary">Ajan Denetim Listesi</h2></div>
+                                    <div class="col-md-6 d-flex gap-2">
+                                        <div class="input-group input-group-merge">
+                                            <span class="input-group-text"><svg aria-hidden="true" focusable="false" class="pm-icon"><use href="/ui/ikonlar.svg#search"></use></svg></span>
+                                            <input type="text" id="agentSearch" data-pm-filter="#agentTable tbody tr" aria-label="Ajan adı veya IP adresi ara" class="form-control form-control-sm" placeholder="Ajan adı veya IP adresi ara">
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="table-responsive text-nowrap">
+                                <table class="table pm-device-table table-hover align-middle" id="agentTable">
+                                    <thead>
+                                        <tr>
+                                            <th>Cihaz / kullanıcı</th>
+                                            <th>Ağ bilgisi</th>
+                                            <th>Durum</th>
+                                            <th>Mod</th>
+                                            <th class="text-center">Bulgu</th>
+                                            <th class="text-end">İşlem</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for agent in agents %}
+                                        <tr>
+                                            <td>
+                                                <div class="d-flex align-items-center">
+                                                    <div class="avatar flex-shrink-0 me-3">
+                                                        <span class="avatar-initial rounded bg-label-secondary"><svg aria-hidden="true" focusable="false" class="pm-icon"><use href="/ui/ikonlar.svg#monitor"></use></svg></span>
+                                                    </div>
+                                                    <div>
+                                                        <span class="fw-bold d-block text-dark">{{ agent.display_name }}</span>
+                                                        <small class="text-muted">{{ agent.client_id|slice:":8" }}</small>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td><small>{{ agent.ip_address }}</small></td>
+                                            <td>
+                                                {% if agent.is_online %}
+                                                    <span class="status-dot online"></span> <span class="badge bg-label-success">Çevrimiçi</span>
+                                                {% else %}
+                                                    <span class="status-dot offline"></span> <span class="badge bg-label-secondary">Çevrimdışı</span>
+                                                {% endif %}
+                                            </td>
+                                            <td><span class="badge bg-label-info">{{ agent.scan_mode|agent_mode }}</span></td>
+                                            <td class="text-center"><span class="fw-bold text-danger">{{ agent.violation_count }}</span></td>
+                                            <td class="text-end">
+                                                <a aria-label="Ajanın raporunu aç" title="Ajanın raporunu aç" href="{% url 'reports-page' %}?id={{ agent.client_id|urlencode:'' }}" class="pm-button btn btn-sm btn-icon border">
+                                                    <svg aria-hidden="true" focusable="false" class="pm-icon text-primary"><use href="/ui/ikonlar.svg#arrow-right"></use></svg>
+                                                </a>
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script src="{% static 'vendor/chart/chart.min.js' %}"></script>
+    <script src="{% static 'vendor/bootstrap-5.3/bootstrap.bundle.min.js' %}"></script>
+
+<script>
+
+    enablePmysChartJsTheme();
+        const riskCtx = document.getElementById('riskPolarChart').getContext('2d');
+        new Chart(riskCtx, {
+            type: 'polarArea',
+            data: {
+                labels: [{% for r in risk_distribution %}"{{ r.pii_type }}",{% endfor %}],
+                datasets: [{
+                    data: [{% for r in risk_distribution %}{{ r.count }},{% endfor %}],
+                    pmysColors: ["accent", "info", "secondary", "success", "warning"]
+                }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, scales: { r: { display: false } } }
+        });
+
+        const violatorCtx = document.getElementById('topViolatorsChart').getContext('2d');
+
+        new Chart(violatorCtx, {
+            type: 'bar',
+            data: {
+                labels: [{% for a in top_violators %}"{{ a.display_name|escapejs }}",{% endfor %}],
+                datasets: [{
+                    label: 'İhlal Sayısı',
+                    data: [{% for a in top_violators %}{{ a.violation_count }},{% endfor %}],
+                    pmysColors: "accent",
+                    borderRadius: 20,
+                    barThickness: 15
+                }]
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { grid: { display: false }, ticks: { stepSize: 1 } },
+                    y: { grid: { display: false } }
+                }
+            }
+        });
+
+const densityCtx = document.getElementById('riskDensityChart').getContext('2d');
+        new Chart(densityCtx, {
+            type: 'doughnut',
+            data: {
+                labels: ['Kritik', 'Yüksek', 'Orta', 'Düşük'],
+                datasets: [{
+                    data: [
+                        {{ risk_stats.Kritik|default:0 }}, 
+                        {{ risk_stats.Yuksek|default:0 }}, 
+                        {{ risk_stats.Orta|default:0 }}, 
+                        {{ risk_stats.Dusuk|default:0 }}
+                    ],
+                    pmysColors: ["danger", "warning", "info", "success"],
+                    hoverOffset: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: { usePointStyle: true, padding: 15 }
+                    }
+                },
+                cutout: '70%'
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,126 @@
+{% load static i18n %}
+<!doctype html>
+<html data-pm-module="compliance" lang="tr" class="light-style layout-menu-fixed" dir="ltr" data-theme="theme-default">
+<head>
+<script src="{% static 'pmys-embed.js' %}"></script>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Bildirim Merkezi | PMYS Uyumluluk</title>
+
+<link rel="stylesheet" href="{% static 'vendor/bootstrap-5.3/bootstrap.min.css' %}" />
+
+<style>
+        :root { --primary-color: #696cff; --bg-light-gray: #f5f5f9; }
+        body { background-color: var(--bg-light-gray) !important; }
+
+.menu-inner .menu-item a { border: none !important; box-shadow: none !important; text-decoration: none !important; }
+
+.notification-item {
+            transition: all 0.2s;
+            border-left: 5px solid #d9dee3; 
+            border-bottom: 1px solid #f0f2f4 !important;
+        }
+        .notification-item:hover { background-color: #fcfcfd; }
+
+.notification-unread { background-color: #f0f2ff !important; }
+
+.border-critical { border-left-color: #ff3e1d !important; }
+        .border-warning { border-left-color: #ffab00 !important; }
+        .border-info { border-left-color: #03c3ec !important; }
+
+        .notif-icon {
+            width: 45px; height: 45px;
+            display: flex; align-items: center; justify-content: center;
+            border-radius: 12px; flex-shrink: 0;
+        }
+    </style>
+<link rel="stylesheet" href="{% static 'pmys-embed.css' %}">
+    <link rel="stylesheet" href="/ui/moduller.css">
+</head>
+<body class="pm-embed">
+    <div class="layout-wrapper layout-content-navbar">
+        <div class="layout-container">
+            <div class="layout-page">
+                <div class="content-wrapper">
+                    <div class="container-xxl flex-grow-1 container-p-y">
+                        <div class="d-flex justify-content-between align-items-center mb-4">
+                            <h1 class="pm-sr-only">Bildirimler</h1>
+                            <div class="btn-group shadow-sm">
+                                <button class="pm-button btn btn-white btn-sm fw-bold">Tümünü okundu olarak işaretle</button>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-15">
+                                <div class="pm-card card shadow-none border">
+                                    <div class="card-header border-bottom d-flex justify-content-between align-items-center">
+                                        <h2 class="mb-0">Son Bildirimler</h2>
+                                        <input type="text" id="notifSearch" data-pm-filter="#notificationList .notification-item" aria-label="Bildirimlerde ara" class="form-control form-control-sm w-25" placeholder="Bildirimlerde ara">
+                                    </div>
+                                    <div class="list-group list-group-flush" id="notificationList">
+                                        {% for n in notifications %}
+                                        <div class="list-group-item notification-item 
+                                            {% if not n.viewed %}notification-unread{% endif %}
+                                            {% if 'KRİTİK' in n.message %}border-critical
+                                            {% elif 'UYARI' in n.message %}border-warning
+                                            {% else %}border-info{% endif %}">
+                                            <div class="d-flex align-items-start p-2">
+                                                <div class="notif-icon me-3 
+                                                    {% if 'KRİTİK' in n.message %}bg-label-danger
+                                                    {% elif 'UYARI' in n.message %}bg-label-warning
+                                                    {% else %}bg-label-primary{% endif %}">
+                                                    <svg aria-hidden="true" focusable="false" class="pm-icon fs-4"><use href="/ui/ikonlar.svg#{% if 'KRİTİK' in n.message %}shield-x{% elif 'UYARI' in n.message %}triangle-alert{% else %}info{% endif %}"></use></svg>
+                                                </div>
+                                                <div class="flex-grow-1">
+                                                    <div class="d-flex justify-content-between align-items-center mb-1 pm-notice-heading">
+                                                        <h2 class="mb-0 fw-bold">
+                                                            {% if 'KRİTİK' in n.message %}Güvenlik İhlali{% elif 'client' in n.message %}Sistem Erişimi{% else %}Bilgilendirme{% endif %}
+                                                        </h2>
+                                                        <small class="text-muted">{% language "tr" %}{{ n.created_at|timesince }}{% endlanguage %} önce</small>
+                                                    </div>
+                                                    <p class="mb-0 text-dark small">{{ n.message }}</p>
+                                                </div>
+
+                                                {% if not n.viewed %}
+                                                <button aria-label="Okundu olarak işaretle" title="Okundu olarak işaretle" onclick="markAsRead({{ n.id }}, this)" class="pm-button btn btn-icon btn-sm btn-outline-secondary border-0 ms-2">
+                                                    <svg aria-hidden="true" focusable="false" class="pm-icon"><use href="/ui/ikonlar.svg#circle-check"></use></svg>
+                                                </button>
+                                                {% endif %}
+                                            </div>
+                                        </div>
+                                        {% empty %}
+                                        <div class="text-center p-5">
+                                            <svg aria-hidden="true" focusable="false" class="pm-icon fs-1 text-muted opacity-25"><use href="/ui/ikonlar.svg#bell-off"></use></svg>
+                                            <p class="mt-2 text-muted">Henüz bildirim yok.</p>
+                                        </div>
+                                        {% endfor %}
+                                    </div>
+                                    <div class="card-footer border-top text-center">
+                                        <button class="pm-button btn btn-sm btn-link">Daha Fazla Yükle</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script src="{% static 'vendor/bootstrap-5.3/bootstrap.bundle.min.js' %}"></script>
+
+<script>
+function markAsRead(id, element) {
+    fetch(`/notifications/mark-viewed/${id}/`, {
+        method: "POST",
+        headers: {
+            "X-CSRFToken": "{{ csrf_token }}"
+        }
+    }).then((response => response.json())).then((data => {
+        if (data.success) {
+            const card = element.closest(".notification-item");
+            card.classList.remove("notification-unread");
+            element.remove();
+        }
+    }));
+}</script>
+</body>
+</html>

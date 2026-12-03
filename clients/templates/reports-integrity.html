@@ -1,0 +1,264 @@
+{% load static %}
+<!doctype html>
+<html data-pm-module="compliance" lang="tr" class="light-style layout-menu-fixed" dir="ltr">
+<head>
+<script src="{% static 'pmys-embed.js' %}"></script>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Bütünlük Denetimi | PMYS Uyumluluk</title>
+
+    <link rel="stylesheet" href="{% static 'vendor/bootstrap-5.3/bootstrap.min.css' %}" />
+
+<style>
+        .font-monospace { font-family: 'SFMono-Regular', Consolas, monospace !important; font-size: 0.8rem; }
+        .bg-glow { box-shadow: 0 0 10px rgba(0,0,0,0.05); }
+        .pulse-danger { animation: shadow-pulse 1.8s infinite; }
+        @keyframes shadow-pulse {
+            0% { box-shadow: 0 0 0 0px rgba(255, 62, 29, 0.4); }
+            70% { box-shadow: 0 0 0 8px rgba(255, 62, 29, 0); }
+            100% { box-shadow: 0 0 0 0px rgba(255, 62, 29, 0); }
+        }
+        .card-stats { transition: transform 0.2s; }
+        .card-stats:hover { transform: translateY(-5px); }
+
+@media print {
+            
+            .layout-menu, .layout-navbar, .content-footer, .btn, .nav, .no-print, .input-group-append, .copy-button, button {
+                display: none !important;
+            }
+            .layout-page { padding: 0 !important; margin: 0 !important; }
+            .container-xxl { max-width: 100% !important; padding: 0 !important; }
+            .content-wrapper { margin: 0 !important; padding: 0 !important; }
+            body { background: white !important; }
+            .card { border: 1px solid #eee !important; box-shadow: none !important; }
+            
+            #print-header { display: block !important; margin-bottom: 20px; text-align: center; }
+            
+            .table-responsive { overflow: visible !important; }
+            .table { width: 100% !important; }
+        }
+        #print-header { display: none; }
+    </style>
+<link rel="stylesheet" href="{% static 'pmys-embed.css' %}">
+    <link rel="stylesheet" href="/ui/moduller.css">
+</head>
+<body class="pm-embed">
+    <div class="layout-wrapper layout-content-navbar">
+        <div class="layout-container">
+            <div class="layout-page">
+                <div class="content-wrapper">
+                    <div class="container-xxl flex-grow-1 container-p-y">
+                        <div id="print-header">
+                            <h2 style="color: #696cff; margin-bottom: 5px;">PMYS Uyumluluk</h2>
+                            <h4>Sistem Bütünlük Denetim Raporu</h4>
+                            <p class="text-muted">Rapor Tarihi: {% now "d.m.Y H:i" %}</p>
+                            <hr>
+                        </div>
+                        <div class="row mb-3 align-items-center no-print">
+                            <div class="col-md-6">
+                                <h1 class="pm-sr-only">Bütünlük denetimi</h1>
+                            </div>
+                            <div class="col-md-6 text-end">
+                                <button class="pm-button btn btn-primary btn-sm me-2" onclick="generatePDF()">
+                                    <svg aria-hidden="true" focusable="false" class="pm-icon me-1"><use href="/ui/ikonlar.svg#printer"></use></svg> Raporu yazdır
+                                </button>
+                                <button class="pm-button btn btn-outline-primary btn-sm" onclick="location.reload();">
+                                    <svg aria-hidden="true" focusable="false" class="pm-icon me-1"><use href="/ui/ikonlar.svg#refresh-cw"></use></svg> Yenile
+                                </button>
+                            </div>
+                        </div>
+                        <div class="row mb-4">
+                            <div class="col-sm-6 col-lg-3">
+                                <div class="pm-card card card-stats shadow-sm border-start border-primary border-3">
+                                    <div class="card-body">
+                                        <div class="d-flex align-items-center justify-content-between">
+                                            <div class="avatar bg-label-primary p-2 rounded">
+                                                <svg aria-hidden="true" focusable="false" class="pm-icon fs-3"><use href="/ui/ikonlar.svg#laptop"></use></svg>
+                                            </div>
+                                            <div class="text-end">
+                                                <strong class="pm-metric mb-0 fw-bold">{{ total_count }}</strong>
+                                                <small class="text-muted">Kayıtlı Cihaz</small>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-sm-6 col-lg-3">
+                                <div class="pm-card card card-stats shadow-sm border-start {% if issue_count > 0 %}border-danger{% else %}border-success{% endif %} border-3">
+                                    <div class="card-body">
+                                        <div class="d-flex align-items-center justify-content-between">
+                                            <div class="avatar {% if issue_count > 0 %}bg-label-danger{% else %}bg-label-success{% endif %} p-2 rounded">
+                                                <svg aria-hidden="true" focusable="false" class="pm-icon fs-3"><use href="/ui/ikonlar.svg#{% if issue_count > 0 %}triangle-alert{% else %}shield-check{% endif %}"></use></svg>
+                                            </div>
+                                            <div class="text-end">
+                                                <h4 class="mb-0 fw-bold {% if issue_count > 0 %}text-danger{% endif %}">{{ issue_count }}</h4>
+                                                <small class="text-muted">Aktif İhlal</small>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="pm-card card shadow-sm">
+                            <div class="card-header d-flex justify-content-between align-items-center border-bottom mb-2">
+                                <h2 class="mb-0"><svg aria-hidden="true" focusable="false" class="pm-icon me-2"><use href="/ui/ikonlar.svg#clipboard-list"></use></svg>Bütünlük Denetim Listesi</h2>
+                                <span class="badge bg-label-secondary">Sistem Saati: {% now "H:i" %}</span>
+                            </div>
+                            <div class="table-responsive text-nowrap">
+                                <table class="table pm-device-table table-hover">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>Cihaz / ID</th>
+                                            <th>SHA-256 özeti</th>
+                                            <th>Tespit Zamanı</th>
+                                            <th>Durum</th>
+                                            <th class="text-center no-print">İşlem</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="table-border-bottom-0">
+                                        {% for c in clients %}
+                                        <tr>
+                                            <td>
+                                                <div class="d-flex align-items-center">
+                                                    <div class="badge bg-label-dark p-2 me-2 no-print"><svg aria-hidden="true" focusable="false" class="pm-icon"><use href="/ui/ikonlar.svg#fingerprint"></use></svg></div>
+                                                    <div>
+                                                        <span class="fw-bold d-block">{{ c.display_name }}</span>
+                                                        <code class="text-muted" style="font-size: 0.65rem;">{{ c.client_id }}</code>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td>
+                                                {% with latest=c.latest_violations.0 %}
+                                                    {% if latest %}
+                                                    <div class="input-group input-group-merge" style="max-width: 300px;">
+                                                        <input type="text" class="form-control form-control-sm font-monospace border-0 bg-light" 
+                                                            value="{{ latest.new_hash }}" id="hash_{{ latest.id }}" aria-label="{{ client.display_name }} bütünlük özeti" readonly>
+                                                        <button class="pm-button btn btn-outline-secondary btn-sm border-0 no-print" aria-label="Hash değerini kopyala" onclick="copyToClipboard('hash_{{ latest.id }}')">
+                                                            <svg aria-hidden="true" focusable="false" class="pm-icon"><use href="/ui/ikonlar.svg#copy"></use></svg>
+                                                        </button>
+                                                    </div>
+                                                    {% else %}
+                                                    <span class="text-muted small italic">Henüz veri yok</span>
+                                                    {% endif %}
+                                                {% endwith %}
+                                            </td>
+                                            <td>
+                                                {% with latest=c.latest_violations.0 %}
+                                                    {% if latest %}
+                                                    <small class="text-muted">{{ latest.detected_at|date:"d.m.Y" }}</small><br>
+                                                    <strong>{{ latest.detected_at|date:"H:i:s" }}</strong>
+                                                    {% else %}
+                                                    -
+                                                    {% endif %}
+                                                {% endwith %}
+                                            </td>
+                                            <td>
+                                                {% with latest=c.latest_violations.0 %}
+                                                    {% if latest %}
+                                                        {% if latest.is_resolved %}
+                                                            <span class="badge bg-label-success bg-glow">GÜVENLİ</span>
+                                                        {% else %}
+                                                            <span class="badge bg-label-danger bg-glow pulse-danger">İHLAL</span>
+                                                        {% endif %}
+                                                    {% else %}
+                                                        <span class="badge bg-label-secondary">VERİ YOK</span>
+                                                    {% endif %}
+                                                {% endwith %}
+                                            </td>
+                                            <td class="text-center no-print">
+                                                {% with latest=c.latest_violations.0 %}
+                                                    {% if latest and not latest.is_resolved %}
+                                                    <button class="pm-button btn btn-primary btn-sm rounded-pill resolve-btn" 
+                                                            data-id="{{ latest.id }}" 
+                                                            data-user="{{ c.display_name }}">
+                                                        Onayla
+                                                    </button>
+                                                    {% elif latest and latest.is_resolved %}
+                                                        <svg aria-hidden="true" focusable="false" class="pm-icon text-success fs-4"><use href="/ui/ikonlar.svg#check-check"></use></svg>
+                                                    {% else %}
+                                                        -
+                                                    {% endif %}
+                                                {% endwith %}
+                                            </td>
+                                        </tr>
+                                        {% empty %}
+                                        <tr>
+                                            <td colspan="5" class="text-center py-5">Sistemde kayıtlı ajan bulunamadı.</td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="content-backdrop fade"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script src="{% static 'vendor/libs/jquery/jquery.js' %}"></script>
+    <script src="{% static 'vendor/bootstrap-5.3/bootstrap.bundle.min.js' %}"></script>
+
+<dialog id="confirm-hash" class="pm-dialog no-print" aria-labelledby="confirm-hash-title" aria-describedby="confirm-hash-description">
+        <form method="dialog">
+            <h2 id="confirm-hash-title">Hash değerini onayla</h2>
+            <p id="confirm-hash-description"></p>
+            <div class="pm-actions">
+                <button type="submit" value="cancel" autofocus class="pm-button btn btn-outline-secondary">Vazgeç</button>
+                <button type="submit" value="approve" class="pm-button btn btn-primary">Onayla</button>
+            </div>
+        </form>
+    </dialog>
+    <div id="integrity-feedback" class="pm-feedback no-print" aria-live="polite" role="status"></div>
+    <script>function generatePDF() {
+    window.print();
+}
+
+const confirmHash = document.getElementById("confirm-hash");
+const feedback = document.getElementById("integrity-feedback");
+let feedbackTimer;
+
+function showFeedback(message, tone) {
+    clearTimeout(feedbackTimer);
+    feedback.className = "pm-feedback no-print alert alert-" + tone;
+    feedback.textContent = message;
+    feedbackTimer = setTimeout(() => {
+        feedback.textContent = "";
+        feedback.className = "pm-feedback no-print";
+    }, tone === "danger" ? 7000 : 2500);
+}
+
+document.querySelectorAll(".resolve-btn").forEach(button => {
+    button.addEventListener("click", () => {
+        confirmHash.dataset.violation = button.dataset.id;
+        confirmHash.returnValue = "";
+        document.getElementById("confirm-hash-description").textContent =
+            button.dataset.user + " için bu hash değerini onaylamak istiyor musunuz?";
+        confirmHash.showModal();
+    });
+});
+confirmHash.addEventListener("close", async () => {
+    if (confirmHash.returnValue !== "approve") return;
+    try {
+        const response = await fetch("{% url 'integrity-resolve-api' %}", {
+            method: "POST",
+            headers: {"Content-Type": "application/json", "X-CSRFToken": "{{ csrf_token }}"},
+            body: JSON.stringify({id: confirmHash.dataset.violation})
+        });
+        const data = await response.json();
+        if (response.ok && data.success) location.reload();
+        else showFeedback(data.message || "Hash değeri onaylanamadı.", "danger");
+    } catch {
+        showFeedback("Sunucuya ulaşılamadı. Yeniden deneyin.", "danger");
+    }
+});
+
+function copyToClipboard(elementId) {
+    const input = document.getElementById(elementId);
+    input.select();
+    if (document.execCommand("copy")) showFeedback("Hash değeri kopyalandı.", "success");
+    else showFeedback("Hash değerini kopyalamak için Ctrl+C kullanın.", "info");
+}
+</script>
+</body>
+</html>

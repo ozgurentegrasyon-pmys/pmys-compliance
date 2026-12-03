@@ -1,0 +1,155 @@
+{% load static %}
+<!doctype html>
+<html data-pm-module="compliance" lang="tr" class="light-style layout-menu-fixed" dir="ltr" data-theme="theme-default">
+<head>
+<script src="{% static 'pmys-embed.js' %}"></script>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sistem günlükleri | PMYS Uyumluluk</title>
+
+<link rel="stylesheet" href="{% static 'vendor/bootstrap-5.3/bootstrap.min.css' %}" />
+
+<style>
+        .menu-inner .menu-item a { border: none !important; box-shadow: none !important; text-decoration: none !important; }
+        :root { --primary-color: var(--pm-accent); --bg-light-gray: var(--pm-surface); }
+        body { background-color: var(--bg-light-gray) !important; }
+        .log-critical { color: var(--pm-danger); font-weight: bold; }
+        .log-warning { color: var(--pm-warning); }
+        .log-info { color: var(--pm-info); }
+        .log-action { color: var(--pm-accent); font-weight: 500; }
+    </style>
+<link rel="stylesheet" href="{% static 'pmys-embed.css' %}">
+    <link rel="stylesheet" href="/ui/moduller.css">
+</head>
+<body class="pm-embed">
+    <div class="layout-wrapper layout-content-navbar">
+        <div class="layout-container">
+            <div class="layout-page">
+                <div class="content-wrapper">
+                    <div class="container-xxl flex-grow-1 container-p-y">
+                        <div class="d-flex justify-content-between align-items-center mb-4">
+                            <h1 class="pm-sr-only">Sistem günlükleri</h1>
+                            <button type="button" class="pm-button btn btn-primary shadow-sm" data-bs-toggle="modal" data-bs-target="#downloadModal">
+                                <svg aria-hidden="true" focusable="false" class="pm-icon me-1"><use href="/ui/ikonlar.svg#arrow-down-to-line"></use></svg> PDF Raporu Al
+                            </button>
+                        </div>
+                        <div class="pm-card card shadow-none border">
+                            <div class="card-header border-bottom d-flex justify-content-between align-items-center">
+                                <h2 class="mb-0">Son 150 sistem kaydı</h2>
+                                <div>
+                                    <span class="badge bg-label-secondary text-dark">Görünür: {{ total_logs }}</span>
+                                    {% if archived_count > 0 %}
+                                        <span class="badge bg-label-info ms-2" title="Güvenlik politikası gereği eski loglar arşivlenmiştir.">
+                                            <svg aria-hidden="true" focusable="false" class="pm-icon me-1"><use href="/ui/ikonlar.svg#archive"></use></svg> {{ archived_count }} eski kayıt
+                                        </span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            {% if archived_count > 0 %}
+                            <div class="alert alert-light-primary border-0 mx-4 mt-3 mb-0" style="background-color: #e7e7ff;">
+                                <small class="text-primary fw-bold">
+                                    <svg aria-hidden="true" focusable="false" class="pm-icon me-1"><use href="/ui/ikonlar.svg#info"></use></svg> Bilgi: Sistem performansı için sadece son 150 kayıt aktif listede tutulmaktadır. 
+                                    Daha eski kayıtlar veritabanında güvenli şekilde arşivlenmiştir.
+                                </small>
+                            </div>
+                            {% endif %}
+                            
+                            <div class="table-responsive">
+                                <table class="table pm-time-table table-hover mb-0">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>Tarih ve saat</th>
+                                            <th>Seviye</th>
+                                            <th>İşlem / Mesaj</th>
+                                            <th>Kullanıcı</th>
+                                            <th>IP Adresi</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for log in page_obj %}
+                                        <tr>
+                                            <td class="small">{{ log.created_at|date:"d.m.Y H:i:s" }}</td>
+                                            <td>
+                                                <span class="badge 
+                                                    {% if log.level == 'CRITICAL' %}bg-label-danger
+                                                    {% elif log.level == 'WARNING' %}bg-label-warning
+                                                    {% elif log.level == 'ACTION' %}bg-label-primary
+                                                    {% else %}bg-label-info{% endif %}">
+                                                    {{ log.get_level_display }}
+                                                </span>
+                                            </td>
+                                            <td class="{% if log.level == 'CRITICAL' %}log-critical{% endif %}">
+                                                {{ log.message }}
+                                            </td>
+                                            <td><small class="fw-semibold">{{ log.user|default:"Sistem" }}</small></td>
+                                            <td><code class="small">{{ log.ip_address|default:"-" }}</code></td>
+                                        </tr>
+                                        {% empty %}
+                                        <tr>
+                                            <td colspan="5" class="text-center p-5">
+                                                <svg aria-hidden="true" focusable="false" class="pm-icon fs-1 text-muted opacity-25"><use href="/ui/ikonlar.svg#list"></use></svg>
+                                                <p class="mt-2 text-muted">Henüz sistem kaydı yok.</p>
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            {% if page_obj.paginator.num_pages > 1 %}
+                            <div class="card-footer border-top d-flex justify-content-center">
+                                <nav>
+                                    <ul class="pagination pagination-sm mb-0">
+                                        {% if page_obj.has_previous %}
+                                        <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}"><svg aria-hidden="true" focusable="false" class="pm-icon"><use href="/ui/ikonlar.svg#chevron-left"></use></svg></a></li>
+                                        {% endif %}
+                                        
+                                        <li class="page-item active"><a class="page-link">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</a></li>
+                                        
+                                        {% if page_obj.has_next %}
+                                        <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}"><svg aria-hidden="true" focusable="false" class="pm-icon"><use href="/ui/ikonlar.svg#chevron-right"></use></svg></a></li>
+                                        {% endif %}
+                                    </ul>
+                                </nav>
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="modal fade" id="downloadModal" aria-labelledby="pm-log-report-title" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header border-bottom">
+                    <h2 id="pm-log-report-title" class="modal-title">PDF raporu oluştur</h2>
+                    <button type="button" class="pm-close btn-close" data-bs-dismiss="modal" aria-label="Kapat"><svg class="pm-icon" aria-hidden="true" focusable="false"><use href="/ui/ikonlar.svg#x"></use></svg></button>
+                </div>
+                <div class="modal-body py-4">
+                    <label class="form-label fw-bold">Rapora kaç kayıt eklensin?</label>
+                    <select id="logCount" aria-label="Rapora alınacak kayıt sayısı" class="form-select form-select-lg">
+                        <option value="30" selected>Son 30 Kayıt (Standart)</option>
+                        <option value="50">Son 50 Kayıt</option>
+                        <option value="100">Son 100 Kayıt</option>
+                        <option value="150">Tüm liste (son 150 kayıt)</option>
+                    </select>
+                    <small class="text-muted mt-2 d-block">Kayıtlar en yeniden en eskiye doğru sıralanır.</small>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="pm-button btn btn-outline-secondary" data-bs-dismiss="modal">İptal</button>
+                    <button type="button" class="pm-button btn btn-primary" onclick="generatePDF()">
+                        <svg aria-hidden="true" focusable="false" class="pm-icon me-1"><use href="/ui/ikonlar.svg#file"></use></svg> Raporu İndir
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script src="{% static 'vendor/bootstrap-5.3/bootstrap.bundle.min.js' %}"></script>
+    <script>function generatePDF() {
+    const count = document.getElementById("logCount").value;
+    window.location.href = `/logs/download/?count=${count}`;
+    bootstrap.Modal.getInstance(document.getElementById("downloadModal")).hide();
+}</script>
+</body>
+</html>

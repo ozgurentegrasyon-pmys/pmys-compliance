@@ -6,6 +6,8 @@ import datetime
 class Client(models.Model):
     pmys_device_id = models.UUIDField(null=True, blank=True, unique=True)
     active_task_id = models.CharField(max_length=128, blank=True, default="")
+    settings_task_id = models.CharField(max_length=128, blank=True, default="")
+    settings_status = models.CharField(max_length=12, blank=True, default="")
     module_code = models.PositiveSmallIntegerField(default=1)
     client_id = models.CharField(primary_key=True, max_length=255)
     ip_address = models.GenericIPAddressField(null=True, blank=True)
@@ -26,11 +28,21 @@ class Client(models.Model):
     def display_name(self):
         return self.hostname or self.username or self.client_id
 
+    @staticmethod
+    def online_cutoff(now=None):
+        return (now or timezone.now()) - datetime.timedelta(seconds=90)
+
     @property
     def is_online(self):
-        if self.last_request_time:
-            return timezone.now() < self.last_request_time + datetime.timedelta(seconds=90)
-        return False
+        return self.last_request_time is not None and self.last_request_time > self.online_cutoff()
+
+    @property
+    def settings_feedback(self):
+        return {
+            "pending": "Ayarlar kuyrukta. Ajanın onayı bekleniyor.",
+            "applied": "Ajan ayarları uyguladı.",
+            "failed": "Ajan ayarları uygulayamadı. Yeniden deneyebilirsiniz.",
+        }.get(self.settings_status, "")
 
     def __str__(self):
         return f"{self.client_id} ({self.username})"

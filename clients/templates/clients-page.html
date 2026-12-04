@@ -145,7 +145,7 @@
                         <div class="mt-1 small text-muted">{{ client.current_status|agent_status }}</div>
                       </td>
                       <td><span class="badge bg-label-info" style="font-size: 0.9rem;">{{ client.ip_address }}</span></td>
-                      <td>
+                      <td data-confirmed-active>
                         {% if client.is_active %}
                           <span class="badge bg-label-success">Aktif</span>
                         {% else %}
@@ -155,6 +155,8 @@
                       <td>
                         <button class="pm-button btn btn-primary shadow-sm" 
                                 data-id="{{ client.client_id }}" data-name="{{ client.display_name }}"
+                                data-settings-status="{{ client.settings_status }}"
+                                data-settings-feedback="{{ client.settings_feedback }}"
                                 data-online="{{ client.is_online|yesno:'true,false' }}"
                                 data-active="{{ client.is_active|yesno:'true,false' }}" 
                                 data-status="{{ client.current_status|default:'' }}"
@@ -163,7 +165,7 @@
                                 data-jointime="{{ client.join_time|date:'d.m.Y H:i' }}"
                                 data-lastscan="{{ client.last_scan|date:'d.m.Y H:i'|default:'İşlem Yok' }}"
                                 data-path="{{ client.scan_path|default:'Belirtilmedi' }}"
-                                data-scanmode="{{ client.scan_mode }}"
+                                data-module-code="{{ client.module_code }}"
                                 data-integrity="{{ client.integrity_status }}"
                                 onclick="openControlModal(this)">
                             <svg aria-hidden="true" focusable="false" class="pm-icon me-1"><use href="/ui/ikonlar.svg#settings"></use></svg> Yönet
@@ -205,9 +207,9 @@
                           <span class="text-muted small">Cihaz kimliği</span><strong class="d-block mb-1" id="m-id">-</strong>
                           <hr>
                           <div class="text-start small">
-                            <div class="mb-2 text-muted"><b>Son İşlem Zamanı:</b> <span id="m-last-scan" class="text-dark">-</span></div>
-                            <div class="mb-2 text-muted"><b>Son Yöntem:</b> <span id="m-last-mode" class="text-primary">-</span></div>
-                            <div class="text-muted"><b>Son Hedef:</b> <span id="m-last-path" class="text-info" style="word-break: break-all;">-</span></div>
+                            <div class="mb-2 text-muted"><b>Son tamamlanan tarama:</b> <span id="m-last-scan" class="text-dark">-</span></div>
+                            <div class="mb-2 text-muted"><b>Ajanın yöntemi:</b> <span id="m-last-mode" class="text-primary">-</span></div>
+                            <div class="text-muted"><b>Son istenen hedef:</b> <span id="m-last-path" class="text-info" style="word-break: break-all;">-</span></div>
                           </div>
                         </div>
                         <div class="p-1">
@@ -237,7 +239,8 @@
                                 <label for="mod_rekabet" style="cursor:pointer">Rekabet Kanunu Modülü</label>
                             </div>
                           </div>
-                          <button class="pm-button btn btn-success w-100 mb-4 fw-bold" onclick="saveAgentSettings()">Ayarları kaydet</button>
+                          <button class="pm-button btn btn-success w-100 mb-4 fw-bold" id="save-agent-settings" onclick="saveAgentSettings()">Ayarları kaydet</button>
+                          <p id="agent-settings-feedback" role="status" aria-live="polite"></p>
                           <hr>
                           <button class="pm-button btn btn-label-danger btn-sm w-100" onclick="confirmDeleteAgent()">
                             <svg aria-hidden="true" focusable="false" class="pm-icon me-1"><use href="/ui/ikonlar.svg#trash-2"></use></svg> Ajanı kaldır
@@ -338,24 +341,15 @@ function openControlModal(btn) {
         const integrity = btn.getAttribute("data-integrity");
         const offAlert = document.getElementById("m-off-alert");
         const scanAlert = document.getElementById("m-scan-alert");
-        const scanMode = (btn.getAttribute("data-scanmode") || "").toUpperCase();
+        const moduleCode = Number(btn.dataset.moduleCode);
         const currentMode = (btn.getAttribute("data-mode") || "basic").toLowerCase().trim();
         const isActive = btn.getAttribute("data-active");
         const kvkkCb = document.getElementById("mod_kvkk");
         const rekabetCb = document.getElementById("mod_rekabet");
         const selectAllCb = document.getElementById("selectAllModules");
-        kvkkCb.checked = false;
-        rekabetCb.checked = false;
-        selectAllCb.checked = false;
-        if (scanMode.includes("3") || scanMode.includes("KVKK") && scanMode.includes("REKABET")) {
-            kvkkCb.checked = true;
-            rekabetCb.checked = true;
-            selectAllCb.checked = true;
-        } else if (scanMode.includes("2") || scanMode.includes("REKABET")) {
-            rekabetCb.checked = true;
-        } else if (scanMode.includes("1") || scanMode.includes("KVKK")) {
-            kvkkCb.checked = true;
-        }
+        kvkkCb.checked = moduleCode === 1 || moduleCode === 3;
+        rekabetCb.checked = moduleCode === 2 || moduleCode === 3;
+        selectAllCb.checked = moduleCode === 3;
         const elements = {
             idDisplay: document.getElementById("m-id-display"),
             idSmall: document.getElementById("m-id"),
@@ -378,6 +372,7 @@ function openControlModal(btn) {
         elements.idSmall.innerText = clientId;
         elements.join.innerText = joinTime;
         elements.hiddenId.value = clientId;
+        document.getElementById("agent-settings-feedback").textContent = btn.dataset.settingsFeedback || "";
         elements.lastScan.innerText = lastScanVal;
         elements.lastMode.innerText = ({basic: "Temel", advanced: "Gelişmiş", hybrid: "Karma"})[currentMode] || currentMode;
         elements.lastPath.innerText = lastPathVal;
@@ -416,6 +411,7 @@ function openControlModal(btn) {
         }
         const modalInstance = bootstrap.Modal.getOrCreateInstance(document.getElementById("clientModal"));
         modalInstance.show();
+        if (btn.dataset.settingsStatus === "pending") watchSettings(btn);
     } catch (error) {
         console.error("Modal hatası:", error);
     }
@@ -510,7 +506,41 @@ function executeAction(action) {
     }));
 }
 
-function saveAgentSettings() {
+let settingsWatch = 0;
+document.getElementById("clientModal").addEventListener("hide.bs.modal", () => { settingsWatch++; });
+
+function watchSettings(row) {
+    const version = ++settingsWatch;
+    const clientId = row.dataset.id;
+    async function refresh() {
+        if (version !== settingsWatch || document.getElementById("m-client-id-hidden").value !== clientId) return;
+        try {
+            const response = await fetch(`/client-info/${encodeURIComponent(clientId)}/`);
+            if (!response.ok) return;
+            const {client} = await response.json();
+            if (version !== settingsWatch || document.getElementById("m-client-id-hidden").value !== clientId) return;
+            row.dataset.settingsStatus = client.settings_status;
+            row.dataset.settingsFeedback = client.settings_feedback;
+            document.getElementById("agent-settings-feedback").textContent = client.settings_feedback;
+            if (client.settings_status === "applied") {
+                row.dataset.mode = client.scan_type;
+                row.dataset.moduleCode = String(client.module_code);
+                row.dataset.active = String(client.is_active);
+                const badge = row.closest("tr").querySelector("[data-confirmed-active] .badge");
+                badge.textContent = client.is_active ? "Aktif" : "Pasif";
+                badge.classList.toggle("bg-label-success", client.is_active);
+                badge.classList.toggle("bg-label-secondary", !client.is_active);
+            }
+            if (client.settings_status === "pending") window.setTimeout(refresh, 3000);
+        } catch {
+            if (version !== settingsWatch || document.getElementById("m-client-id-hidden").value !== clientId) return;
+            document.getElementById("agent-settings-feedback").textContent = "Ajanın yanıtı henüz doğrulanamadı. Durumu görmek için ekranı yenileyin.";
+        }
+    }
+    window.setTimeout(refresh, 2000);
+}
+
+async function saveAgentSettings() {
     const clientId = document.getElementById("m-client-id-hidden").value;
     const isActive = document.getElementById("m-active").value;
     const mode = document.getElementById("m-mode").value;
@@ -525,14 +555,39 @@ function saveAgentSettings() {
         module_code: moduleCode,
         notify_agent: isActive === "true"
     };
-    fetch("/clients/", {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            "X-CSRFToken": "{{ csrf_token }}"
-        },
-        body: JSON.stringify(payload)
-    }).then((() => window.location.reload()));
+    const feedback = document.getElementById("agent-settings-feedback");
+    const button = document.getElementById("save-agent-settings");
+    if (!isKvkk && !isRekabet) {
+        feedback.textContent = "Bir değerlendirme kapsamı seçin.";
+        return;
+    }
+    button.disabled = true;
+    try {
+        const response = await fetch("/clients/", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": "{{ csrf_token }}"
+            },
+            body: JSON.stringify(payload)
+        });
+        const data = await response.json();
+        const row = Array.from(document.querySelectorAll("[data-settings-feedback]")).find(item => item.dataset.id === clientId);
+        if (row && response.ok && data.success) {
+            row.dataset.settingsStatus = "pending";
+            row.dataset.settingsFeedback = data.message;
+            watchSettings(row);
+        }
+        if (document.getElementById("m-client-id-hidden").value === clientId) {
+            feedback.textContent = data.message || "Ayar isteği gönderilemedi.";
+        }
+    } catch {
+        if (document.getElementById("m-client-id-hidden").value === clientId) {
+            feedback.textContent = "Sunucuya ulaşılamadı. Ajan ayarlarını yeniden kontrol edin.";
+        }
+    } finally {
+        button.disabled = false;
+    }
 }
 
 function confirmDeleteAgent() {

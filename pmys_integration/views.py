@@ -108,7 +108,8 @@ def apply_scan(client, payload):
                 law_category=law,
             )
             total += 1
-    client.last_scan = timezone.now()
+    if not payload.get("cancelled"):
+        client.last_scan = timezone.now()
     client.current_status = "Cancelled" if payload.get("cancelled") else "Idle"
     client.scan_start_time = None
     client.active_task_id = ""
@@ -138,13 +139,37 @@ def result(request):
                 return JsonResponse({"ok": True, "duplicate": True})
             client = Client.objects.select_for_update().get(pmys_device_id=device_id)
             payload = data.get("result", {})
-            if (
-                data.get("action") == "start-scan"
+            action = data.get("action")
+            if action == "start-scan" and client.active_task_id and client.active_task_id != task_id:
+                return JsonResponse({"ok": True, "superseded": True})
+            if action == "update-settings":
+                if client.settings_task_id and client.settings_task_id != task_id:
+                    return JsonResponse({"ok": True, "superseded": True})
+                if data.get("success"):
+                    mode = payload["scan_mode"]
+                    code = int(payload["module_code"])
+                    active = payload["is_active"]
+                    if mode not in ("basic", "advanced", "hybrid") or code not in (1, 2, 3) or not isinstance(active, bool):
+                        raise ValueError("Invalid settings result")
+                    client.scan_type = mode
+                    client.module_code = code
+                    client.is_active = active
+                    client.scan_mode = {1: "KVKK", 2: "REKABET", 3: "KVKK + REKABET"}[code]
+                    client.settings_status = "applied"
+                else:
+                    client.settings_status = "failed"
+                client.save(update_fields=["scan_type", "module_code", "is_active", "scan_mode", "settings_status"])
+                SystemLog.objects.create(
+                    level="INFO" if data.get("success") else "WARNING",
+                    message=f"{client.display_name}: {client.settings_feedback}",
+                )
+            elif (
+                action == "start-scan"
                 and payload.get("cancelled")
                 and "files" in payload
             ):
                 apply_scan(client, payload)
-            elif not data.get("success"):
+            elif action == "start-scan" and not data.get("success"):
                 client.current_status = "Cancelled" if payload.get("cancelled") else "Failed"
                 client.active_task_id = ""
                 client.scan_start_time = None
@@ -155,12 +180,6 @@ def result(request):
                 )
             elif data.get("action") == "start-scan":
                 apply_scan(client, data.get("result", {}))
-            elif data.get("action") == "update-settings":
-                result_data = data.get("result", {})
-                client.is_active = bool(result_data.get("is_active", client.is_active))
-                client.module_code = int(result_data.get("module_code", client.module_code))
-                client.scan_type = result_data.get("scan_mode", client.scan_type)
-                client.save()
         return JsonResponse({"ok": True})
     except (KeyError, ValueError, TypeError, Client.DoesNotExist):
         return JsonResponse({"error": "Invalid task result"}, status=400)
@@ -173,7 +192,7 @@ def summary(request):
             "module": "compliance",
             "devices": Client.objects.count(),
             "connected": Client.objects.filter(
-                last_request_time__gte=timezone.now() - timezone.timedelta(seconds=120)
+                last_request_time__gt=Client.online_cutoff()
             ).count(),
             "findings": Violation.objects.count(),
             "integrity": IntegrityViolation.objects.filter(is_resolved=False).count(),

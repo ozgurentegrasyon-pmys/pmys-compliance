@@ -28,7 +28,7 @@ def dashboard_view(request, **kwargs):
             Q(law_category="with_rekabet") | Q(module_code=2)
         ).count(),
         "total_violations": Violation.objects.count(),
-        "online_clients": len([c for c in Client.objects.all() if c.is_online]),
+        "online_clients": Client.objects.filter(last_request_time__gt=Client.online_cutoff(now)).count(),
     }
     top_risky_agents = Client.objects.annotate(v_count=Count("violations")).order_by("-v_count")[:5]
     device_names = [a.display_name for a in top_risky_agents]
@@ -42,7 +42,7 @@ def dashboard_view(request, **kwargs):
     risk_distribution = (
         Violation.objects.values("pii_type").annotate(count=Count("id")).order_by("-count")[:5]
     )
-    recent_logs = Client.objects.all().order_by("-last_scan")[:5]
+    recent_logs = Client.objects.filter(last_scan__isnull=False).order_by("-last_scan")[:5]
     recent_detailed_violations = Violation.objects.select_related("client").order_by(
         "-detected_at"
     )[:5]

@@ -50,10 +50,6 @@ def heartbeat(request):
             if inventory.get("hostname"):
                 client.hostname = str(inventory["hostname"])[:255]
             client.last_request_time = timezone.now()
-            if client.active_task_id:
-                client.current_status = telemetry.get("status", client.current_status)
-            else:
-                client.current_status = "Idle"
             client.save()
             update_integrity(client, telemetry.get("integrity_hash"))
             changed = telemetry.get("changed_files", [])
@@ -163,23 +159,24 @@ def result(request):
                     level="INFO" if data.get("success") else "WARNING",
                     message=f"{client.display_name}: {client.settings_feedback}",
                 )
-            elif (
-                action == "start-scan"
-                and payload.get("cancelled")
-                and "files" in payload
-            ):
-                apply_scan(client, payload)
-            elif action == "start-scan" and not data.get("success"):
-                client.current_status = "Cancelled" if payload.get("cancelled") else "Failed"
-                client.active_task_id = ""
-                client.scan_start_time = None
-                client.save()
-                SystemLog.objects.create(
-                    level="WARNING",
-                    message=f"{client.client_id} görevi tamamlanamadı: {str(data.get('error', ''))[:1000]}",
-                )
-            elif data.get("action") == "start-scan":
-                apply_scan(client, data.get("result", {}))
+            elif action == "start-scan":
+                status = data.get("status")
+                cancelled = status == "cancelled" or bool(payload.get("cancelled"))
+                if status is None and not data.get("success") and client.current_status == "Cancelled":
+                    cancelled = True
+                if cancelled:
+                    apply_scan(client, {**payload, "cancelled": True})
+                elif data.get("success"):
+                    apply_scan(client, payload)
+                else:
+                    client.current_status = "Failed"
+                    client.active_task_id = ""
+                    client.scan_start_time = None
+                    client.save(update_fields=["current_status", "active_task_id", "scan_start_time"])
+                    SystemLog.objects.create(
+                        level="WARNING",
+                        message=f"{client.client_id} görevi tamamlanamadı: {str(data.get('error', ''))[:1000]}",
+                    )
         return JsonResponse({"ok": True})
     except (KeyError, ValueError, TypeError, Client.DoesNotExist):
         return JsonResponse({"error": "Invalid task result"}, status=400)

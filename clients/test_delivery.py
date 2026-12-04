@@ -113,3 +113,42 @@ class DeliveryTests(TestCase):
                 self.assertContains(listing, 'data-online="' + str(expected).lower() + '"')
                 self.assertEqual(self.client.get("/internal/summary", **self.headers).json()["connected"], int(expected))
                 self.assertEqual(self.client.get("/", **self.headers).context["stats"]["online_clients"], int(expected))
+
+    def test_scan_waits_for_the_agent_and_preserves_the_terminal_result(self):
+        for central, success, terminal, accepted in [
+            ({"status": "cancelled"}, False, "Cancelled", "Cancelled"),
+            ({"status": "running", "cancelled": True}, False, "Cancelled", "Cancelling"),
+            ({"status": "succeeded"}, True, "Idle", "Finishing"),
+            ({"status": "failed"}, False, "Failed", "Finishing"),
+        ]:
+            task = str(uuid4())
+            operation = {"client_id": self.record.pk, "action": "start"}
+            with patch("pmys_integration.transport.submit_task", return_value={"id": task}):
+                start = self.post("/update-client-scan/", operation).json()["scan"]
+            self.assertTrue(start["scan_start_time"])
+            with patch.dict(os.environ, PMYS_CONTROL_URL="http://test"), patch("pmys_integration.transport.requests.post") as cancel:
+                cancel.return_value.json.return_value = central
+                response = self.post("/update-client-scan/", {**operation, "action": "cancel"})
+            self.assertEqual(response.json()["scan"]["current_status"], accepted)
+            self.assertEqual(self.post("/update-client-scan/", operation).status_code, 400)
+            heartbeat = {"device_id": str(self.record.pmys_device_id), "telemetry": {"status": "Idle"}}
+            self.assertEqual(self.post("/internal/agent/heartbeat", heartbeat).status_code, 200)
+            self.record.refresh_from_db()
+            self.assertEqual((self.record.active_task_id, self.record.current_status), (task, accepted))
+            self.assertIsNotNone(self.record.scan_start_time)
+            payload = {"cancelled": True} if accepted == "Cancelling" else {}
+            self.assertEqual(self.result(task, "start-scan", success, payload).status_code, 200)
+            self.assertEqual(self.post("/internal/agent/heartbeat", heartbeat).status_code, 200)
+            self.record.refresh_from_db()
+            self.assertEqual((self.record.current_status, self.record.active_task_id, self.record.scan_start_time),
+                             (terminal, "", None))
+
+    def test_central_cancelled_result_without_agent_payload(self):
+        Client.objects.filter(pk=self.record.pk).update(active_task_id="queued", current_status="Scanning",
+                                                       scan_start_time=timezone.now())
+        result = {"device_id": str(self.record.pmys_device_id), "task_id": "queued", "action": "start-scan",
+                  "status": "cancelled", "success": False, "result": {}}
+        self.assertEqual(self.post("/internal/agent/result", result).status_code, 200)
+        self.record.refresh_from_db()
+        self.assertEqual((self.record.current_status, self.record.scan_start_time, self.record.last_scan),
+                         ("Cancelled", None, None))

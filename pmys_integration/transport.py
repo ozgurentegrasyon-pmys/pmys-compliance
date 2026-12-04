@@ -1,6 +1,7 @@
 import json
 import os
 import requests
+from django.utils import timezone
 from clients.models import Client
 from .common import submit_task
 
@@ -25,5 +26,7 @@ def send_message(client_id, message):
     task = submit_task(client.pmys_device_id, action, payload)
     if action == "start-scan":
         client.active_task_id = str(task["id"])
-        client.save(update_fields=["active_task_id"])
+        client.current_status = "Scanning"
+        client.scan_start_time = timezone.now()
+        client.save(update_fields=["active_task_id", "current_status", "scan_start_time"])
     return task

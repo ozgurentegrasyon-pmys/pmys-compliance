@@ -8,6 +8,8 @@ STATUS_LABELS = {
     "pending": "Sırada",
     "running": "İşlem sürüyor",
     "scanning": "Tarama sürüyor",
+    "cancelling": "İptal onayı bekleniyor",
+    "finishing": "Sonuç bekleniyor",
     "cancelled": "İptal edildi",
     "canceled": "İptal edildi",
     "failed": "Başarısız",

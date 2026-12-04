@@ -48,7 +48,7 @@ def get_agent_files_api(request, client_id):
                 "file_path": f["file_path"],
                 "v_count": f["v_count"],
                 "risk_score": f["max_score"],
-                "last_detected": f["last_time"].strftime("%d.%m.%Y %H:%M:%S")
+                "last_detected": timezone.localtime(f["last_time"]).strftime("%d.%m.%Y %H:%M:%S")
                 if f["last_time"]
                 else "N/A",
                 "law_category": REPORT_CATEGORIES[module_type][0]
@@ -131,7 +131,7 @@ def generate_pdf_report(request):
                 v.risk_level,
                 f"[{v.pii_type}] {v.explanation or ''}",
             )
-            for v in violations.order_by("-detected_at", "-pk")[:300]
+            for v in violations.order_by("-detected_at", "-pk").iterator(chunk_size=500)
         )
         widths = [62, 103, 150, 60, 290]
     response = HttpResponse(content_type="application/pdf")
@@ -193,7 +193,7 @@ def violation_detail_api(request):
             v["law_category"]
         ) or {1: "KVKK", 2: "REKABET"}.get(v["module_code"], "Bilinmiyor")
         if v["detected_at"]:
-            v["detected_at"] = v["detected_at"].strftime("%d.%m.%Y %H:%M:%S")
+            v["detected_at"] = timezone.localtime(v["detected_at"]).strftime("%d.%m.%Y %H:%M:%S")
         else:
             v["detected_at"] = "Bilinmiyor"
     return JsonResponse(

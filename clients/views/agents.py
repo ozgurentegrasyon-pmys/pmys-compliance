@@ -8,6 +8,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.utils import timezone
 from django.db import transaction
 from ..models import Client, IntegrityViolation, Notification, SystemLog
+from ..templatetags.agent_labels import agent_status
 from pmys_integration.transport import send_message
 from django.views.decorators.cache import never_cache
 
@@ -98,6 +99,7 @@ def client_info(request, client_id):
         has_violation = IntegrityViolation.objects.filter(
             client_id=client_id, is_resolved=False
         ).exists()
+        client_data["status_label"] = agent_status(client_data["current_status"])
         client_data["has_violation"] = has_violation
         client_data["settings_feedback"] = Client(settings_status=client_data["settings_status"]).settings_feedback
         return JsonResponse({"success": True, "client": client_data})
@@ -118,11 +120,24 @@ def update_client_scan(request):
                 if not client:
                     return JsonResponse({"success": False, "message": "Ajan bulunamadı"}, status=404)
                 if action == "cancel":
-                    Notification.objects.create(message=f" Tarama İptal Edildi: {client.username}")
-                    message = {"type": "cancel-scan", "client_id": client_id}
-                    client.current_status = "Idle"
-                    client.scan_start_time = None
-                    msg_text = "Tarama iptal isteği gönderildi."
+                    if not client.active_task_id:
+                        msg_text = "Etkin tarama bulunmuyor."
+                    else:
+                        result = send_message(client_id, {"type": "cancel-scan"})
+                        status = result["status"]
+                        if status == "cancelled":
+                            client.current_status = "Cancelled"
+                            msg_text = "Tarama iptal edildi."
+                        elif status == "running" and result.get("cancelled"):
+                            client.current_status = "Cancelling"
+                            msg_text = "İptal isteği iletildi. Ajanın yanıtı bekleniyor."
+                        elif status in {"succeeded", "failed"}:
+                            client.current_status = "Finishing"
+                            msg_text = "Tarama sona erdi. Sonuç bekleniyor."
+                        else:
+                            raise ValueError("Görev durumu doğrulanamadı.")
+                        client.save(update_fields=["current_status"])
+                        Notification.objects.create(message=f"{client.display_name}: {msg_text}")
                 else:
                     if client.active_task_id:
                         return JsonResponse(
@@ -150,13 +165,18 @@ def update_client_scan(request):
                         "module_code": module_code,
                         "timestamp": start_now.strftime("%Y-%m-%d %H:%M:%S"),
                     }
-                    client.current_status = "Scanning"
                     client.scan_path = path
-                    client.scan_start_time = start_now
+                    client.save(update_fields=["scan_path"])
+                    send_message(client_id, message)
+                    client.refresh_from_db()
                     msg_text = f"Tarama başlatıldı: {mode_text}"
-                client.save()
-                send_message(client_id=client_id, message=json.dumps(message))
-            return JsonResponse({"success": True, "message": msg_text})
+                state = {
+                    "active_task_id": client.active_task_id,
+                    "current_status": client.current_status,
+                    "status_label": agent_status(client.current_status),
+                    "scan_start_time": client.scan_start_time,
+                }
+            return JsonResponse({"success": True, "message": msg_text, "scan": state})
         except Exception as e:
             return JsonResponse({"success": False, "message": str(e)}, status=400)
 

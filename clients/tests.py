@@ -1,3 +1,6 @@
+from datetime import UTC, datetime
+
+from django.utils import timezone
 from django.test import TestCase
 
 import json
@@ -80,3 +83,28 @@ class ReportingTests(TestCase):
             with self.subTest(value=value):
                 self.assertEqual(download_logs_pdf(self.request(count=value)).status_code, 400)
         self.assertTrue(download_logs_pdf(self.request(count=1)).content.startswith(b"%PDF-"))
+
+    def test_full_report_contains_every_matching_finding(self):
+        Violation.objects.bulk_create([
+            Violation(client=self.device, file_path="test.txt", module_code=1, law_category="with_kvkk",
+                      pii_type=f"Kayıt {i:03d}") for i in range(301)
+        ])
+        received = []
+
+        def capture(headers, rows, widths):
+            received.extend(rows)
+            return report_table(headers, received, widths)
+
+        with patch("clients.views.reports.report_table", side_effect=capture):
+            response = generate_pdf_report(self.request(module="kvkk", mode="full", client_id="d1", file_path="test.txt"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual({row[-1].strip() for row in received}, {f"[Kayıt {i:03d}]" for i in range(301)})
+
+    def test_file_list_and_detail_use_the_same_local_date_after_midnight(self):
+        stamp = datetime(2026, 12, 4, 21, 15, tzinfo=UTC)
+        Violation.objects.filter(file_path="kişisel.txt").update(detected_at=stamp)
+        with timezone.override("Europe/Istanbul"):
+            files = json.loads(get_agent_files_api(self.request(module="kvkk"), "d1").content)
+            detail = json.loads(violation_detail_api(self.request(client_id="d1", file_path="kişisel.txt")).content)
+        self.assertEqual(files[0]["last_detected"], "05.12.2026 00:15:00")
+        self.assertEqual(detail["violations"][0]["detected_at"], files[0]["last_detected"])

@@ -142,7 +142,7 @@
                         {% else %}
                           <span class="badge badge-offline"><svg aria-hidden="true" focusable="false" class="pm-icon me-1"><use href="/ui/ikonlar.svg#log-out"></use></svg> Çevrimdışı</span>
                         {% endif %}
-                        <div class="mt-1 small text-muted">{{ client.current_status|agent_status }}</div>
+                        <div class="mt-1 small text-muted" data-scan-state>{{ client.current_status|agent_status }}</div>
                       </td>
                       <td><span class="badge bg-label-info" style="font-size: 0.9rem;">{{ client.ip_address }}</span></td>
                       <td data-confirmed-active>
@@ -160,8 +160,10 @@
                                 data-online="{{ client.is_online|yesno:'true,false' }}"
                                 data-active="{{ client.is_active|yesno:'true,false' }}" 
                                 data-status="{{ client.current_status|default:'' }}"
+                                data-status-label="{{ client.current_status|agent_status }}"
+                                data-task="{{ client.active_task_id }}"
                                 data-mode="{{ client.scan_type|lower }}"               
-                                data-scanstart="{% if client.scan_start_time %}{{ client.scan_start_time|date:'Y-m-d\TH:i:s' }}{% else %}none{% endif %}"
+                                data-scanstart="{% if client.scan_start_time %}{{ client.scan_start_time|date:'c' }}{% else %}none{% endif %}"
                                 data-jointime="{{ client.join_time|date:'d.m.Y H:i' }}"
                                 data-lastscan="{{ client.last_scan|date:'d.m.Y H:i'|default:'İşlem Yok' }}"
                                 data-path="{{ client.scan_path|default:'Belirtilmedi' }}"
@@ -320,7 +322,9 @@
 const terminalLogs = new Map(Object.entries(storageLogs));
 
 let timerVar = null;
+let scanWatch = 0;
 document.getElementById("clientModal").addEventListener("hidden.bs.modal", () => {
+    scanWatch++;
     clearInterval(timerVar);
     timerVar = null;
 });
@@ -334,13 +338,11 @@ function openControlModal(btn) {
     try {
         const clientId = btn.getAttribute("data-id");
         const isOnline = btn.getAttribute("data-online");
-        const scanStartTimeStr = btn.getAttribute("data-scanstart");
         const joinTime = btn.getAttribute("data-jointime");
         const lastScanVal = btn.getAttribute("data-lastscan");
         const lastPathVal = btn.getAttribute("data-path") || "Yok";
         const integrity = btn.getAttribute("data-integrity");
         const offAlert = document.getElementById("m-off-alert");
-        const scanAlert = document.getElementById("m-scan-alert");
         const moduleCode = Number(btn.dataset.moduleCode);
         const currentMode = (btn.getAttribute("data-mode") || "basic").toLowerCase().trim();
         const isActive = btn.getAttribute("data-active");
@@ -355,12 +357,8 @@ function openControlModal(btn) {
             idSmall: document.getElementById("m-id"),
             join: document.getElementById("m-join-display"),
             hiddenId: document.getElementById("m-client-id-hidden"),
-            timer: document.getElementById("m-timer"),
             statusBadge: document.getElementById("m-status-badge-display"),
             integrityBadge: document.getElementById("m-integrity-badge-slot"),
-            startBtn: document.getElementById("m-start-btn"),
-            stopBtn: document.getElementById("m-stop-btn"),
-            scanStatus: document.getElementById("m-scan-status-text"),
             terminal: document.getElementById("m-terminal"),
             lastScan: document.getElementById("m-last-scan"),
             lastMode: document.getElementById("m-last-mode"),
@@ -387,21 +385,8 @@ function openControlModal(btn) {
         }
         elements.terminal.innerHTML = terminalLogs.get(clientId) || `
                                     <div class="log-item">Bu oturumda henüz işlem yapılmadı.</div>`;
-        if (scanStartTimeStr && scanStartTimeStr !== "none") {
-            elements.startBtn.disabled = true;
-            elements.stopBtn.disabled = false;
-            elements.scanStatus.className = "badge bg-label-warning mt-3 fs-6 w-100";
-            elements.scanStatus.innerText = "Tarama sürüyor";
-            startTimer(scanStartTimeStr);
-        } else {
-            if (timerVar) clearInterval(timerVar);
-            elements.startBtn.disabled = isOnline !== "true";
-            elements.stopBtn.disabled = true;
-            elements.scanStatus.className = "badge bg-label-secondary mt-3 fs-6 w-100";
-            elements.scanStatus.innerText = "Beklemede";
-            elements.timer.innerText = "00:00:00";
-            elements.timer.style.color = "var(--pm-accent)";
-        }
+        renderScan(btn);
+        watchScan(btn);
         if (isOnline === "true") {
             elements.statusBadge.innerHTML = '<span class="badge bg-label-success"><svg aria-hidden="true" focusable="false" class="pm-icon me-1"><use href="/ui/ikonlar.svg#circle"></use></svg> Çevrimiçi</span>';
             offAlert.classList.add("d-none");
@@ -435,6 +420,50 @@ function startTimer(startTimeStr) {
     }), 1e3);
 }
 
+function renderScan(row) {
+    const d = row.dataset;
+    const active = Boolean(d.task);
+    const stoppable = active && !["Cancelling", "Cancelled", "Finishing"].includes(d.status);
+    document.getElementById("m-start-btn").disabled = active || d.online !== "true";
+    document.getElementById("m-stop-btn").disabled = !stoppable;
+    const badge = document.getElementById("m-scan-status-text");
+    badge.textContent = d.statusLabel;
+    badge.className = "badge mt-3 fs-6 w-100 " + (active ? "bg-label-warning" : "bg-label-secondary");
+    row.closest("tr").querySelector("[data-scan-state]").textContent = d.statusLabel;
+    if (active && d.scanstart && d.scanstart !== "none") {
+        startTimer(d.scanstart);
+    } else {
+        clearInterval(timerVar);
+        document.getElementById("m-timer").textContent = "00:00:00";
+    }
+}
+
+function updateScan(row, state) {
+    row.dataset.task = state.active_task_id || "";
+    row.dataset.status = state.current_status;
+    row.dataset.statusLabel = state.status_label;
+    row.dataset.scanstart = state.scan_start_time || "none";
+    renderScan(row);
+}
+
+function watchScan(row) {
+    const version = ++scanWatch;
+    async function refresh() {
+        if (scanWatch !== version) return;
+        try {
+            const response = await fetch("/client-info/" + encodeURIComponent(row.dataset.id) + "/");
+            if (!response.ok) throw new Error();
+            const data = await response.json();
+            if (scanWatch !== version) return;
+            updateScan(row, data.client);
+        } catch {
+            if (scanWatch !== version) return;
+        }
+        if (row.dataset.task) window.setTimeout(refresh, 2000);
+    }
+    window.setTimeout(refresh, 1000);
+}
+
 function executeAction(action) {
     const clientId = document.getElementById("m-client-id-hidden").value;
     const terminalEl = document.getElementById("m-terminal");
@@ -445,7 +474,7 @@ function executeAction(action) {
     if (isKvkk && isRekabet) moduleCode = 3; else if (isRekabet) moduleCode = 2; else moduleCode = 1;
     const startBtn = document.getElementById("m-start-btn");
     const stopBtn = document.getElementById("m-stop-btn");
-    const scanStatus = document.getElementById("m-scan-status-text");
+    const row = Array.from(document.querySelectorAll("[data-task]")).find(button => button.dataset.id === clientId);
     let paths = [];
     document.querySelectorAll(".path-cb:checked").forEach((c => paths.push(c.value)));
     const custom = document.getElementById("m-custom-path").value;
@@ -454,6 +483,7 @@ function executeAction(action) {
         alert("Lütfen en az bir tarama dizini seçin.");
         return;
     }
+    const version = ++scanWatch;
     startBtn.disabled = true;
     stopBtn.disabled = true;
     fetch("/update-client-scan/", {
@@ -470,40 +500,26 @@ function executeAction(action) {
             module_code: moduleCode
         })
     }).then((r => r.json())).then((data => {
-        if (data.success) {
-            const now = new Date;
-            const ts = `[${now.getHours().toString().padStart(2, "0")}:${now.getMinutes().toString().padStart(2, "0")}:${now.getSeconds().toString().padStart(2, "0")}]`;
-            if (action === "start") {
-                let logHtml = `<div class="log-item log-info">> ${ts} ANALİZ EMRİ GÖNDERİLDİ.</div>`;
-                logHtml += `<div class="log-item">> -- Mod: ${selectedMode.toUpperCase()} | Modül: ${moduleCode}</div>`;
-                logHtml += `<div class="log-item">> -- Hedefler: ${paths.join("; ")}</div>`;
-                logHtml += `<div class="log-item log-success">> ${ts} Tarama motoru asenkron olarak tetiklendi.</div>`;
-                terminalEl.innerHTML += logHtml;
-                scanStatus.className = "badge bg-label-warning mt-3 fs-6 w-100";
-                scanStatus.innerText = "Tarama sürüyor";
-                stopBtn.disabled = false;
-                startTimer((new Date).toISOString());
-            } else {
-                terminalEl.innerHTML += `<div class="log-item log-danger">> ${ts} DURDURMA SİNYALİ: Kullanıcı tarafından kesildi.</div>`;
-                terminalEl.innerHTML += `<div class="log-item">> ${ts} İş parçacıkları sonlandırılıyor...</div>`;
-                if (timerVar) clearInterval(timerVar);
-                scanStatus.className = "badge bg-label-secondary mt-3 fs-6 w-100";
-                scanStatus.innerText = "Durduruldu";
-                startBtn.disabled = false;
-                stopBtn.disabled = true;
-            }
-            terminalLogs.set(clientId, terminalEl.innerHTML);
-            syncToStorage();
-        } else {
-            const ts = `[${(new Date).toLocaleTimeString("tr-TR")}]`;
-            terminalEl.innerHTML += `<div class="log-item log-danger">> ${ts} HATA: ${data.message}</div>`;
-            startBtn.disabled = false;
-        }
+        if (version !== scanWatch) return;
+        if (data.success) updateScan(row, data.scan);
+        else renderScan(row);
+        const line = document.createElement("div");
+        line.className = "log-item " + (data.success ? "log-info" : "log-danger");
+        line.textContent = new Date().toLocaleTimeString("tr-TR") + " " + data.message;
+        terminalEl.appendChild(line);
+        terminalLogs.set(clientId, terminalEl.innerHTML);
+        syncToStorage();
         terminalEl.scrollTop = terminalEl.scrollHeight;
-    })).catch((err => {
-        console.error("İşlem hatası:", err);
-        startBtn.disabled = false;
-    }));
+        watchScan(row);
+    })).catch(() => {
+        if (version !== scanWatch) return;
+        renderScan(row);
+        const line = document.createElement("div");
+        line.className = "log-item log-danger";
+        line.textContent = "Tarama isteğinin sonucu alınamadı.";
+        terminalEl.appendChild(line);
+        watchScan(row);
+    });
 }
 
 let settingsWatch = 0;

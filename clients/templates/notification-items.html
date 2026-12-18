@@ -1,0 +1,38 @@
+<div class="list-group list-group-flush" id="notificationList" data-revision="{{ revision }}" data-through="{{ through }}">
+    {% for n in notifications %}
+    <div {% if forloop.counter > 20 %}hidden{% endif %} class="list-group-item notification-item
+        {% if not n.viewed %}notification-unread{% endif %}
+        {% if n.severity == 'critical' %}border-critical
+        {% elif n.severity == 'warning' %}border-warning
+        {% else %}border-info{% endif %}">
+        <div class="d-flex align-items-start p-2">
+            <div class="notif-icon me-3
+                {% if n.severity == 'critical' %}bg-label-danger
+                {% elif n.severity == 'warning' %}bg-label-warning
+                {% else %}bg-label-primary{% endif %}">
+                <svg aria-hidden="true" focusable="false" class="pm-icon fs-4"><use href="/ui/ikonlar.svg#{% if n.severity == 'critical' %}shield-x{% elif n.severity == 'warning' %}triangle-alert{% else %}info{% endif %}"></use></svg>
+            </div>
+            <div class="flex-grow-1">
+                <div class="d-flex justify-content-between align-items-center mb-1 pm-notice-heading">
+                    <h2 class="mb-0 fw-bold">
+                        {% if n.severity == 'critical' %}Güvenlik uyarısı{% elif n.severity == 'warning' %}Uyarı{% else %}Bilgilendirme{% endif %}
+                    </h2>
+                    <time class="text-muted small" datetime="{{ n.created_at|date:'c' }}">{{ n.created_at|date:"d.m.Y H:i" }}</time>
+                </div>
+                <p class="mb-0 text-dark small">{{ n.message }}</p>
+            </div>
+
+            {% if not n.viewed %}
+            <button aria-label="Okundu olarak işaretle" title="Okundu olarak işaretle" type="button" data-read-url="{% url 'mark-viewed' n.id %}" class="pm-button btn btn-icon btn-sm btn-outline-secondary border-0 ms-2">
+                <svg aria-hidden="true" focusable="false" class="pm-icon"><use href="/ui/ikonlar.svg#circle-check"></use></svg>
+            </button>
+            {% endif %}
+        </div>
+    </div>
+    {% empty %}
+    <div class="text-center p-5">
+        <svg aria-hidden="true" focusable="false" class="pm-icon fs-1 text-muted opacity-25"><use href="/ui/ikonlar.svg#bell-off"></use></svg>
+        <p class="mt-2 text-muted">Henüz bildirim yok.</p>
+    </div>
+    {% endfor %}
+</div>

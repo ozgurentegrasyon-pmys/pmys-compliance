@@ -10,28 +10,17 @@
 <link rel="stylesheet" href="{% static 'vendor/bootstrap-5.3/bootstrap.min.css' %}" />
 
 <style>
-        :root { --primary-color: #696cff; --bg-light-gray: #f5f5f9; }
-        body { background-color: var(--bg-light-gray) !important; }
-
-.menu-inner .menu-item a { border: none !important; box-shadow: none !important; text-decoration: none !important; }
-
-.notification-item {
-            transition: all 0.2s;
-            border-left: 5px solid #d9dee3; 
-            border-bottom: 1px solid #f0f2f4 !important;
-        }
-        .notification-item:hover { background-color: #fcfcfd; }
-
-.notification-unread { background-color: #f0f2ff !important; }
-
-.border-critical { border-left-color: #ff3e1d !important; }
-        .border-warning { border-left-color: #ffab00 !important; }
-        .border-info { border-left-color: #03c3ec !important; }
-
+        #notificationList .notification-item { border-left: 4px solid var(--pm-info); }
+        #notificationList .notification-item.border-critical { border-left-color: var(--pm-danger) !important; }
+        #notificationList .notification-item.border-warning { border-left-color: var(--pm-warning) !important; }
+        #notificationList .notification-unread { background-color: var(--pm-accent-soft) !important; }
+        #notificationList .flex-grow-1 { min-width: 0; overflow-wrap: anywhere; }
+        #notificationList [hidden], #more-row[hidden] { display: none !important; }
+        #notifSearch { max-width: 22rem; }
         .notif-icon {
-            width: 45px; height: 45px;
+            width: 36px; height: 36px;
             display: flex; align-items: center; justify-content: center;
-            border-radius: 12px; flex-shrink: 0;
+            border-radius: 8px; flex-shrink: 0;
         }
     </style>
 <link rel="stylesheet" href="{% static 'pmys-embed.css' %}">
@@ -43,59 +32,25 @@
             <div class="layout-page">
                 <div class="content-wrapper">
                     <div class="container-xxl flex-grow-1 container-p-y">
-                        <div class="d-flex justify-content-between align-items-center mb-4">
+                        <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-4">
                             <h1 class="pm-sr-only">Bildirimler</h1>
-                            <div class="btn-group shadow-sm">
-                                <button class="pm-button btn btn-white btn-sm fw-bold">Tümünü okundu olarak işaretle</button>
+                            <span role="status" id="unread-count">{{ unread_count }} okunmamış bildirim</span>
+                            <div>
+                                <button type="button" id="read-all" data-through="{{ through }}" data-read-url="{% url 'mark-viewed' 0 %}" class="pm-button btn btn-outline-primary btn-sm" {% if not unread_count %}disabled{% endif %}>Tümünü okundu olarak işaretle</button>
                             </div>
                         </div>
                         <div class="row">
-                            <div class="col-md-15">
+                            <div class="col-12">
                                 <div class="pm-card card shadow-none border">
-                                    <div class="card-header border-bottom d-flex justify-content-between align-items-center">
-                                        <h2 class="mb-0">Son Bildirimler</h2>
-                                        <input type="text" id="notifSearch" data-pm-filter="#notificationList .notification-item" aria-label="Bildirimlerde ara" class="form-control form-control-sm w-25" placeholder="Bildirimlerde ara">
+                                    <div class="card-header border-bottom d-flex flex-wrap gap-2 justify-content-between align-items-center">
+                                        <h2 class="mb-0">Son bildirimler</h2>
+                                        <input type="search" id="notifSearch" aria-label="Bildirimlerde ara" class="form-control form-control-sm" placeholder="Bildirimlerde ara">
                                     </div>
-                                    <div class="list-group list-group-flush" id="notificationList">
-                                        {% for n in notifications %}
-                                        <div class="list-group-item notification-item 
-                                            {% if not n.viewed %}notification-unread{% endif %}
-                                            {% if 'KRİTİK' in n.message %}border-critical
-                                            {% elif 'UYARI' in n.message %}border-warning
-                                            {% else %}border-info{% endif %}">
-                                            <div class="d-flex align-items-start p-2">
-                                                <div class="notif-icon me-3 
-                                                    {% if 'KRİTİK' in n.message %}bg-label-danger
-                                                    {% elif 'UYARI' in n.message %}bg-label-warning
-                                                    {% else %}bg-label-primary{% endif %}">
-                                                    <svg aria-hidden="true" focusable="false" class="pm-icon fs-4"><use href="/ui/ikonlar.svg#{% if 'KRİTİK' in n.message %}shield-x{% elif 'UYARI' in n.message %}triangle-alert{% else %}info{% endif %}"></use></svg>
-                                                </div>
-                                                <div class="flex-grow-1">
-                                                    <div class="d-flex justify-content-between align-items-center mb-1 pm-notice-heading">
-                                                        <h2 class="mb-0 fw-bold">
-                                                            {% if 'KRİTİK' in n.message %}Güvenlik İhlali{% elif 'client' in n.message %}Sistem Erişimi{% else %}Bilgilendirme{% endif %}
-                                                        </h2>
-                                                        <small class="text-muted">{% language "tr" %}{{ n.created_at|timesince }}{% endlanguage %} önce</small>
-                                                    </div>
-                                                    <p class="mb-0 text-dark small">{{ n.message }}</p>
-                                                </div>
-
-                                                {% if not n.viewed %}
-                                                <button aria-label="Okundu olarak işaretle" title="Okundu olarak işaretle" onclick="markAsRead({{ n.id }}, this)" class="pm-button btn btn-icon btn-sm btn-outline-secondary border-0 ms-2">
-                                                    <svg aria-hidden="true" focusable="false" class="pm-icon"><use href="/ui/ikonlar.svg#circle-check"></use></svg>
-                                                </button>
-                                                {% endif %}
-                                            </div>
-                                        </div>
-                                        {% empty %}
-                                        <div class="text-center p-5">
-                                            <svg aria-hidden="true" focusable="false" class="pm-icon fs-1 text-muted opacity-25"><use href="/ui/ikonlar.svg#bell-off"></use></svg>
-                                            <p class="mt-2 text-muted">Henüz bildirim yok.</p>
-                                        </div>
-                                        {% endfor %}
-                                    </div>
-                                    <div class="card-footer border-top text-center">
-                                        <button class="pm-button btn btn-sm btn-link">Daha Fazla Yükle</button>
+                                    <p id="sync-message" role="status" class="small text-warning mx-3 mt-2" hidden></p>
+                                    {% include 'notification-items.html' %}
+                                    <p class="pm-search-empty" role="status" id="no-match" hidden>Aramanızla eşleşen bildirim bulunamadı.</p>
+                                    <div id="more-row" class="card-footer border-top text-center" hidden>
+                                        <button type="button" id="load-more" class="pm-button btn btn-sm btn-link">Daha fazla yükle</button>
                                     </div>
                                 </div>
                             </div>
@@ -108,19 +63,131 @@
     <script src="{% static 'vendor/bootstrap-5.3/bootstrap.bundle.min.js' %}"></script>
 
 <script>
-function markAsRead(id, element) {
-    fetch(`/notifications/mark-viewed/${id}/`, {
-        method: "POST",
-        headers: {
-            "X-CSRFToken": "{{ csrf_token }}"
+const list = document.getElementById("notificationList");
+const syncMessage = document.getElementById("sync-message");
+let writing = false;
+let refresh;
+const search = document.getElementById("notifSearch");
+const more = document.getElementById("more-row");
+const empty = document.getElementById("no-match");
+const readAll = document.getElementById("read-all");
+const unreadCount = document.getElementById("unread-count");
+const alertText = document.createElement("p");
+alertText.className = "text-danger small mt-2 mb-0";
+alertText.setAttribute("role", "alert");
+let limit = 20;
+
+function normalize(value) {
+    return value.toLocaleLowerCase("tr-TR").replaceAll("ı", "i").normalize("NFD")
+        .replace(/\p{M}/gu, "").replace(/\s+/g, " ").trim();
+}
+
+function filterList() {
+    const query = normalize(search.value);
+    let matches = 0;
+    const items = list.querySelectorAll(".notification-item");
+    for (const item of items) {
+        const match = normalize(item.textContent).includes(query);
+        if (match) matches++;
+        item.hidden = !match || matches > limit;
+    }
+    empty.hidden = !query || matches > 0 || !items.length;
+    more.hidden = matches <= limit;
+}
+
+search.addEventListener("input", () => {
+    limit = 20;
+    filterList();
+});
+document.getElementById("load-more").addEventListener("click", () => {
+    limit += 20;
+    filterList();
+});
+filterList();
+
+async function markAsRead(button) {
+    if (writing) return;
+    writing = true;
+    refresh?.abort();
+    const all = button === readAll;
+    alertText.remove();
+    const controls = document.querySelectorAll("[data-read-url]");
+    controls.forEach(item => { item.disabled = true; });
+    try {
+        const response = await fetch(button.dataset.readUrl, {
+            method: "POST",
+            headers: {"X-CSRFToken": "{{ csrf_token }}"},
+            body: all ? new URLSearchParams({through: readAll.dataset.through}) : undefined
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.success) {
+            alertText.textContent = data.detail || data.error || "Bildirim güncellenemedi. Yeniden deneyin.";
+            button.parentElement.after(alertText);
+            return;
         }
-    }).then((response => response.json())).then((data => {
-        if (data.success) {
-            const card = element.closest(".notification-item");
-            card.classList.remove("notification-unread");
-            element.remove();
+        for (const item of controls) {
+            if (item === readAll || (!all && item !== button)) continue;
+            item.closest(".notification-item").classList.remove("notification-unread");
+            item.remove();
         }
-    }));
-}</script>
+    } catch {
+        alertText.textContent = "Sunucuya ulaşılamadı. Yeniden deneyin.";
+        button.parentElement.after(alertText);
+    } finally {
+        controls.forEach(item => { item.disabled = false; });
+        writing = false;
+        updateCount();
+    }
+}
+
+function updateCount() {
+    const count = list.querySelectorAll(".notification-unread").length;
+    unreadCount.textContent = count + " okunmamış bildirim";
+    readAll.disabled = count === 0;
+}
+
+async function refreshList() {
+    if (writing || refresh || document.hidden) return;
+    refresh = new AbortController();
+    const timeout = setTimeout(() => refresh?.abort(), 10000);
+    try {
+        const response = await fetch("{% url 'notifications-page' %}?revision=" + list.dataset.revision, {
+            cache: "no-store",
+            signal: refresh.signal
+        });
+        if (!response.ok) throw new Error();
+        if (response.status !== 204) {
+            const html = await response.text();
+            if (refresh.signal.aborted || writing) return;
+            const updated = new DOMParser().parseFromString(html, "text/html").getElementById("notificationList");
+            if (!updated?.dataset.revision) throw new Error();
+            list.replaceChildren(...updated.childNodes);
+            list.dataset.revision = updated.dataset.revision;
+            readAll.dataset.through = updated.dataset.through;
+            updateCount();
+            filterList();
+        }
+        syncMessage.hidden = true;
+    } catch {
+        if (!writing) {
+            syncMessage.textContent = "Bildirimler güncellenemedi. Bağlantı yeniden denenecek.";
+            syncMessage.hidden = false;
+        }
+    } finally {
+        clearTimeout(timeout);
+        refresh = null;
+    }
+}
+
+readAll.addEventListener("click", () => markAsRead(readAll));
+list.addEventListener("click", event => {
+    const button = event.target.closest("button[data-read-url]");
+    if (button) markAsRead(button);
+});
+document.addEventListener("visibilitychange", refreshList);
+window.addEventListener("online", refreshList);
+window.addEventListener("pageshow", event => { if (event.persisted) refreshList(); });
+setInterval(refreshList, 15000);
+</script>
 </body>
 </html>

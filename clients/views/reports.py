@@ -1,24 +1,34 @@
-from django.shortcuts import render
-from django.http import JsonResponse, HttpResponse
-from django.utils import timezone
-from django.db.models import Count, Max, Q
-from ..models import Client, Violation, Notification, SystemLog
-from reportlab.lib.pagesizes import A4, landscape
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
-from django.utils.text import slugify
-from ..pdf_reports import report_table, styles_for_report
-from django.views.decorators.cache import never_cache
 from django.contrib.auth.decorators import login_required
+from django.db.models import Count, Max, Q
+from django.http import HttpResponse, JsonResponse
+from django.shortcuts import render
+from django.utils import timezone
+from django.utils.text import slugify
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET
+from reportlab.lib.pagesizes import A4, landscape
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
-
-def get_client_ip(request):
-    x_forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
-    if x_forwarded_for:
-        return x_forwarded_for.split(",")[0]
-    return request.META.get("REMOTE_ADDR")
-
+from ..models import Client, Notification, SystemLog, Violation
+from ..pdf_reports import report_table, styles_for_report
+from .logs import get_client_ip
 
 REPORT_CATEGORIES = {"kvkk": ("with_kvkk", 1), "rekabet": ("with_rekabet", 2)}
+RISK_LEVELS = ((70, "Kritik"), (50, "Yüksek"), (20, "Orta"), (0, "Düşük"))
+
+
+def risk_level(score):
+    return next((label for threshold, label in RISK_LEVELS if score >= threshold), "Düşük")
+
+
+def risk_counts(records):
+    filters = {}
+    upper = Q()
+    for threshold, label in RISK_LEVELS:
+        match = upper & Q(risk_score__gte=threshold) if threshold else upper
+        filters[label] = Count("pk", filter=match)
+        upper = Q(risk_score__lt=threshold)
+    return records.aggregate(**filters)
 
 
 def category_filter(module, prefix=""):
@@ -32,14 +42,19 @@ def category_filter(module, prefix=""):
 
 @login_required
 @never_cache
+@require_GET
 def get_agent_files_api(request, client_id):
     module_type = request.GET.get("module", "all")
+    if module_type != "all" and module_type not in REPORT_CATEGORIES:
+        return JsonResponse({"error": "Geçersiz rapor modülü."}, status=400)
+    if not Client.objects.filter(client_id=client_id).exists():
+        return JsonResponse({"error": "Cihaz bulunamadı."}, status=404)
     query = Violation.objects.filter(client__client_id=client_id)
     query = query.filter(category_filter(module_type))
     files = (
         query.values("file_path")
         .annotate(v_count=Count("id"), max_score=Max("risk_score"), last_time=Max("detected_at"))
-        .order_by("-last_time")
+        .order_by("-last_time", "file_path")
     )
     results = []
     for f in files:
@@ -61,39 +76,33 @@ def get_agent_files_api(request, client_id):
 
 @login_required
 @never_cache
+@require_GET
 def reports_page(request, module=None):
-    module_type = module or request.GET.get("module", "overview")
-    v_stat_filter = category_filter(module_type)
-    violation_filter = category_filter(module_type, "violations__")
-    template_name = {"kvkk": "reports-page.html", "rekabet": "reports-rekabet.html"}.get(
-        module_type, "reports-consolidated.html"
-    )
+    module_type = module or request.GET.get("module", "kvkk")
+    if module_type not in REPORT_CATEGORIES:
+        return JsonResponse({"error": "Geçersiz rapor modülü."}, status=400)
+    template_name = "reports-page.html" if module_type == "kvkk" else "reports-rekabet.html"
     agents = Client.objects.annotate(
-        violation_count=Count("violations", filter=violation_filter, distinct=True)
-    ).order_by("-violation_count")
-    filtered_qs = Violation.objects.filter(v_stat_filter)
-    stats_data = {
-        "Kritik": filtered_qs.filter(risk_score__gte=70).count(),
-        "Yüksek": filtered_qs.filter(risk_score__gte=50, risk_score__lt=70).count(),
-        "Orta": filtered_qs.filter(risk_score__gte=20, risk_score__lt=50).count(),
-        "Düşük": filtered_qs.filter(risk_score__lt=20).count(),
-    }
+        violation_count=Count("violations", filter=category_filter(module_type, "violations__"))
+    ).order_by("-violation_count", "hostname", "client_id")
+    counts = risk_counts(Violation.objects.filter(category_filter(module_type)))
     context = {
         "agents": agents,
-        "chart_labels": list(stats_data.keys()),
-        "chart_counts": list(stats_data.values()),
-        "total_violations": filtered_qs.count(),
+        "active_count": Client.objects.filter(
+            is_active=True, module_code__in=(REPORT_CATEGORIES[module_type][1], 3)
+        ).count(),
+        "chart_labels": list(counts),
+        "chart_counts": list(counts.values()),
+        "total_violations": sum(counts.values()),
         "module_type": module_type,
-        "stats": {
-            "kvkk_count": Violation.objects.filter(category_filter("kvkk")).count(),
-            "rekabet_count": Violation.objects.filter(category_filter("rekabet")).count(),
-        },
+        "module_name": "KVKK" if module_type == "kvkk" else "Rekabet",
     }
     return render(request, template_name, context)
 
 
 @login_required
 @never_cache
+@require_GET
 def generate_pdf_report(request):
     mode = request.GET.get("mode", "full")
     client_id = request.GET.get("client_id")
@@ -101,6 +110,10 @@ def generate_pdf_report(request):
     module_type = request.GET.get("module", "all")
     if mode not in {"full", "agents"} or module_type not in {"all", "kvkk", "rekabet"}:
         return JsonResponse({"error": "Rapor türü veya modül geçersiz."}, status=400)
+    if client_id == "" or file_path == "" or (file_path and mode == "agents"):
+        return JsonResponse({"error": "Rapor kapsamı geçersiz."}, status=400)
+    if client_id and not Client.objects.filter(client_id=client_id).exists():
+        return JsonResponse({"error": "Cihaz bulunamadı."}, status=404)
     category = {"all": "Uyum", "kvkk": "KVKK", "rekabet": "Rekabet"}[module_type]
     title = f"{category} denetim raporu"
     if mode == "agents":
@@ -128,7 +141,7 @@ def generate_pdf_report(request):
                 timezone.localtime(v.detected_at).strftime("%d.%m.%Y"),
                 v.client.display_name,
                 v.file_path,
-                v.risk_level,
+                risk_level(v.risk_score),
                 f"[{v.pii_type}] {v.explanation or ''}",
             )
             for v in violations.order_by("-detected_at", "-pk").iterator(chunk_size=500)
@@ -148,7 +161,7 @@ def generate_pdf_report(request):
     SystemLog.objects.create(
         level="ACTION",
         message=f"{title} indirildi{target}.",
-        user=request.user.username,
+        user=getattr(request, "pmys_username", request.user.username),
         ip_address=get_client_ip(request),
     )
     Notification.objects.create(message=f"{title} oluşturuldu{target}.")
@@ -157,31 +170,32 @@ def generate_pdf_report(request):
 
 @login_required
 @never_cache
+@require_GET
 def violation_detail_api(request):
     client_id = request.GET.get("client_id")
     file_path = request.GET.get("file_path")
     if not client_id or not file_path:
         return JsonResponse({"error": "Cihaz kimliği ve dosya yolu gereklidir."}, status=400)
     module_type = request.GET.get("module", "all")
+    if module_type != "all" and module_type not in REPORT_CATEGORIES:
+        return JsonResponse({"error": "Geçersiz rapor modülü."}, status=400)
     client = Client.objects.filter(client_id=client_id).first()
     if client is None:
         return JsonResponse({"error": "Cihaz bulunamadı."}, status=404)
     SystemLog.objects.create(
         level="INFO",
         message=f"{client_id[:8]} cihazındaki {file_path[-40:]} dosyasının bulguları görüntülendi.",
-        user=request.user.username,
+        user=getattr(request, "pmys_username", request.user.username),
         ip_address=get_client_ip(request),
     )
     query = Violation.objects.filter(
         category_filter(module_type), client=client, file_path=file_path
     )
-    details = query.values(
+    details = query.order_by("-detected_at", "-pk").values(
         "method",
-        "risk_level",
         "risk_score",
         "law_category",
         "explanation",
-        "raw_response",
         "scan_mode",
         "pii_type",
         "detected_at",
@@ -189,6 +203,7 @@ def violation_detail_api(request):
     )
     violations_list = list(details)
     for v in violations_list:
+        v["risk_level"] = risk_level(v["risk_score"])
         v["module_label"] = {"with_kvkk": "KVKK", "with_rekabet": "REKABET"}.get(
             v["law_category"]
         ) or {1: "KVKK", 2: "REKABET"}.get(v["module_code"], "Bilinmiyor")
@@ -199,12 +214,11 @@ def violation_detail_api(request):
     return JsonResponse(
         {
             "client_info": {
-                "ip": client.ip_address if client else "N/A",
-                "mac": client.mac_address if client else "N/A",
-                "user": client.username if client else "N/A",
+                "ip": client.ip_address,
+                "mac": client.mac_address,
+                "user": client.username,
                 "id": client_id,
                 "selected_module": module_type,
-                "debug_count": len(violations_list),
             },
             "violations": violations_list,
         }

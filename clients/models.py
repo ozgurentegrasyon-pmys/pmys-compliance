@@ -41,6 +41,7 @@ class Client(models.Model):
         return {
             "pending": "Ayarlar kuyrukta. Ajanın onayı bekleniyor.",
             "applied": "Ajan ayarları uyguladı.",
+            "cancelled": "Ayar değişikliği iptal edildi.",
             "failed": "Ajan ayarları uygulayamadı. Yeniden deneyebilirsiniz.",
         }.get(self.settings_status, "")
 

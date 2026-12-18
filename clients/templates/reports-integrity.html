@@ -21,8 +21,16 @@
         .card-stats { transition: transform 0.2s; }
         .card-stats:hover { transform: translateY(-5px); }
 
-@media print {
-            
+.print-hash { display: none; }
+        #confirmation-value { display: block; margin-bottom: 1rem; overflow-wrap: anywhere; white-space: normal; }
+        @media print {
+            html[data-pm-module] .pm-embed .print-hash { display: block; white-space: normal; overflow-wrap: anywhere; }
+            html[data-pm-module] .pm-embed .table { table-layout: fixed; }
+            html[data-pm-module] .pm-embed .table tr { break-inside: avoid; }
+            html[data-pm-module] .pm-embed .table :is(td, th, code, span) { white-space: normal !important; overflow-wrap: anywhere !important; }
+            html[data-pm-module] .pm-embed .table-responsive { overflow: visible !important; }
+            html[data-pm-module] .pm-embed .no-print { display: none !important; }
+
             .layout-menu, .layout-navbar, .content-footer, .btn, .nav, .no-print, .input-group-append, .copy-button, button {
                 display: none !important;
             }
@@ -31,9 +39,9 @@
             .content-wrapper { margin: 0 !important; padding: 0 !important; }
             body { background: white !important; }
             .card { border: 1px solid #eee !important; box-shadow: none !important; }
-            
+
             #print-header { display: block !important; margin-bottom: 20px; text-align: center; }
-            
+
             .table-responsive { overflow: visible !important; }
             .table { width: 100% !important; }
         }
@@ -54,7 +62,7 @@
                             <p class="text-muted">Rapor Tarihi: {% now "d.m.Y H:i" %}</p>
                             <hr>
                         </div>
-                        <div class="row mb-3 align-items-center no-print">
+                        <div class="row gx-3 mb-3 align-items-center no-print">
                             <div class="col-md-6">
                                 <h1 class="pm-sr-only">Bütünlük denetimi</h1>
                             </div>
@@ -67,7 +75,7 @@
                                 </button>
                             </div>
                         </div>
-                        <div class="row mb-4">
+                        <div class="row gx-3 mb-4">
                             <div class="col-sm-6 col-lg-3">
                                 <div class="pm-card card card-stats shadow-sm border-start border-primary border-3">
                                     <div class="card-body">
@@ -77,7 +85,7 @@
                                             </div>
                                             <div class="text-end">
                                                 <strong class="pm-metric mb-0 fw-bold">{{ total_count }}</strong>
-                                                <small class="text-muted">Kayıtlı Cihaz</small>
+                                                <small class="text-muted">Kayıtlı cihaz</small>
                                             </div>
                                         </div>
                                     </div>
@@ -92,7 +100,7 @@
                                             </div>
                                             <div class="text-end">
                                                 <h4 class="mb-0 fw-bold {% if issue_count > 0 %}text-danger{% endif %}">{{ issue_count }}</h4>
-                                                <small class="text-muted">Aktif İhlal</small>
+                                                <small class="text-muted">Açık uyarı</small>
                                             </div>
                                         </div>
                                     </div>
@@ -101,22 +109,22 @@
                         </div>
                         <div class="pm-card card shadow-sm">
                             <div class="card-header d-flex justify-content-between align-items-center border-bottom mb-2">
-                                <h2 class="mb-0"><svg aria-hidden="true" focusable="false" class="pm-icon me-2"><use href="/ui/ikonlar.svg#clipboard-list"></use></svg>Bütünlük Denetim Listesi</h2>
+                                <h2 class="mb-0"><svg aria-hidden="true" focusable="false" class="pm-icon me-2"><use href="/ui/ikonlar.svg#clipboard-list"></use></svg>Bütünlük kayıtları</h2>
                                 <span class="badge bg-label-secondary">Sistem Saati: {% now "H:i" %}</span>
                             </div>
                             <div class="table-responsive text-nowrap">
                                 <table class="table pm-device-table table-hover">
                                     <thead class="table-light">
                                         <tr>
-                                            <th>Cihaz / ID</th>
+                                            <th>Cihaz ve kimlik</th>
                                             <th>SHA-256 özeti</th>
-                                            <th>Tespit Zamanı</th>
+                                            <th>Tespit zamanı</th>
                                             <th>Durum</th>
                                             <th class="text-center no-print">İşlem</th>
                                         </tr>
                                     </thead>
                                     <tbody class="table-border-bottom-0">
-                                        {% for c in clients %}
+                                        {% for c, latest in rows %}
                                         <tr>
                                             <td>
                                                 <div class="d-flex align-items-center">
@@ -128,48 +136,50 @@
                                                 </div>
                                             </td>
                                             <td>
-                                                {% with latest=c.latest_violations.0 %}
+
                                                     {% if latest %}
-                                                    <div class="input-group input-group-merge" style="max-width: 300px;">
-                                                        <input type="text" class="form-control form-control-sm font-monospace border-0 bg-light" 
-                                                            value="{{ latest.new_hash }}" id="hash_{{ latest.id }}" aria-label="{{ client.display_name }} bütünlük özeti" readonly>
-                                                        <button class="pm-button btn btn-outline-secondary btn-sm border-0 no-print" aria-label="Hash değerini kopyala" onclick="copyToClipboard('hash_{{ latest.id }}')">
+                                                    <code class="print-hash">{{ latest.new_hash }}</code>
+                                                    <div class="input-group input-group-merge no-print" style="min-width: 220px; max-width: 300px;">
+                                                        <input type="text" class="form-control form-control-sm font-monospace border-0 bg-light"
+                                                            value="{{ latest.new_hash }}" id="hash_{{ latest.id }}" aria-label="{{ c.display_name }} bütünlük özeti" readonly>
+                                                        <button class="pm-button btn btn-outline-secondary btn-sm border-0 no-print" aria-label="SHA-256 özetini kopyala" onclick="copyToClipboard('hash_{{ latest.id }}')">
                                                             <svg aria-hidden="true" focusable="false" class="pm-icon"><use href="/ui/ikonlar.svg#copy"></use></svg>
                                                         </button>
                                                     </div>
                                                     {% else %}
                                                     <span class="text-muted small italic">Henüz veri yok</span>
                                                     {% endif %}
-                                                {% endwith %}
+
                                             </td>
                                             <td>
-                                                {% with latest=c.latest_violations.0 %}
+
                                                     {% if latest %}
                                                     <small class="text-muted">{{ latest.detected_at|date:"d.m.Y" }}</small><br>
                                                     <strong>{{ latest.detected_at|date:"H:i:s" }}</strong>
                                                     {% else %}
                                                     -
                                                     {% endif %}
-                                                {% endwith %}
+
                                             </td>
                                             <td>
-                                                {% with latest=c.latest_violations.0 %}
+
                                                     {% if latest %}
                                                         {% if latest.is_resolved %}
-                                                            <span class="badge bg-label-success bg-glow">GÜVENLİ</span>
+                                                            <span class="badge bg-label-success bg-glow">Onaylandı</span>
                                                         {% else %}
-                                                            <span class="badge bg-label-danger bg-glow pulse-danger">İHLAL</span>
+                                                            <span class="badge bg-label-danger bg-glow pulse-danger">İnceleme bekliyor</span>
                                                         {% endif %}
                                                     {% else %}
-                                                        <span class="badge bg-label-secondary">VERİ YOK</span>
+                                                        <span class="badge bg-label-secondary">Veri yok</span>
                                                     {% endif %}
-                                                {% endwith %}
+
                                             </td>
                                             <td class="text-center no-print">
-                                                {% with latest=c.latest_violations.0 %}
+
                                                     {% if latest and not latest.is_resolved %}
-                                                    <button class="pm-button btn btn-primary btn-sm rounded-pill resolve-btn" 
-                                                            data-id="{{ latest.id }}" 
+                                                    <button class="pm-button btn btn-primary btn-sm rounded-pill resolve-btn"
+                                                            data-id="{{ latest.id }}"
+                                                            data-detected="{{ latest.detected_at|date:'c' }}"
                                                             data-user="{{ c.display_name }}">
                                                         Onayla
                                                     </button>
@@ -178,7 +188,7 @@
                                                     {% else %}
                                                         -
                                                     {% endif %}
-                                                {% endwith %}
+
                                             </td>
                                         </tr>
                                         {% empty %}
@@ -201,8 +211,9 @@
 
 <dialog id="confirm-hash" class="pm-dialog no-print" aria-labelledby="confirm-hash-title" aria-describedby="confirm-hash-description">
         <form method="dialog">
-            <h2 id="confirm-hash-title">Hash değerini onayla</h2>
+            <h2 id="confirm-hash-title">Bütünlük değişikliğini onayla</h2>
             <p id="confirm-hash-description"></p>
+            <code id="confirmation-value"></code>
             <div class="pm-actions">
                 <button type="submit" value="cancel" autofocus class="pm-button btn btn-outline-secondary">Vazgeç</button>
                 <button type="submit" value="approve" class="pm-button btn btn-primary">Onayla</button>
@@ -228,36 +239,58 @@ function showFeedback(message, tone) {
     }, tone === "danger" ? 7000 : 2500);
 }
 
-document.querySelectorAll(".resolve-btn").forEach(button => {
+const approvals = document.querySelectorAll(".resolve-btn");
+const value = document.getElementById("confirmation-value");
+let pending;
+approvals.forEach(button => {
     button.addEventListener("click", () => {
-        confirmHash.dataset.violation = button.dataset.id;
+        pending = {
+            id: button.dataset.id,
+            hash: document.getElementById("hash_" + button.dataset.id).value,
+            detected_at: button.dataset.detected
+        };
         confirmHash.returnValue = "";
         document.getElementById("confirm-hash-description").textContent =
-            button.dataset.user + " için bu hash değerini onaylamak istiyor musunuz?";
+            button.dataset.user + " cihazındaki bu değişikliği onaylıyor musunuz?";
+        value.textContent = pending.hash;
         confirmHash.showModal();
     });
 });
 confirmHash.addEventListener("close", async () => {
     if (confirmHash.returnValue !== "approve") return;
+    approvals.forEach(button => { button.disabled = true; });
     try {
         const response = await fetch("{% url 'integrity-resolve-api' %}", {
             method: "POST",
             headers: {"Content-Type": "application/json", "X-CSRFToken": "{{ csrf_token }}"},
-            body: JSON.stringify({id: confirmHash.dataset.violation})
+            body: JSON.stringify(pending)
         });
         const data = await response.json();
-        if (response.ok && data.success) location.reload();
-        else showFeedback(data.message || "Hash değeri onaylanamadı.", "danger");
+        if (response.ok && data.success) {
+            location.reload();
+            return;
+        }
+        showFeedback(data.message || data.detail || "Değişiklik onaylanamadı.", "danger");
     } catch {
         showFeedback("Sunucuya ulaşılamadı. Yeniden deneyin.", "danger");
     }
+    approvals.forEach(button => { button.disabled = false; });
 });
 
-function copyToClipboard(elementId) {
+async function copyToClipboard(elementId) {
     const input = document.getElementById(elementId);
     input.select();
-    if (document.execCommand("copy")) showFeedback("Hash değeri kopyalandı.", "success");
-    else showFeedback("Hash değerini kopyalamak için Ctrl+C kullanın.", "info");
+    try {
+        await navigator.clipboard.writeText(input.value);
+        showFeedback("SHA-256 özeti kopyalandı.", "success");
+    } catch {
+        let copied = false;
+        try {
+            copied = document.execCommand("copy");
+        } catch {}
+        if (copied) showFeedback("SHA-256 özeti kopyalandı.", "success");
+        else showFeedback("Özeti kopyalamak için Ctrl+C kullanın.", "info");
+    }
 }
 </script>
 </body>

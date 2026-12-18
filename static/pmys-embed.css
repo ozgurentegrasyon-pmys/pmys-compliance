@@ -251,3 +251,9 @@ html[data-pm-module=compliance] .pm-embed .modal .form-label {color:var(--pm-ink
 html[data-pm-module=compliance] .pm-embed .analysis-item .progress-bar.bg-danger {background-color:var(--pm-danger)!important;}
 html[data-pm-module=compliance] .pm-embed [hidden] {display:none!important;}
 html[data-pm-module=compliance] .pm-embed .pm-search-empty {padding:.75rem 1rem;margin:0;color:var(--pm-muted);font-size:.9rem;}
+
+@media (max-width: 600px) {
+  .pm-embed .container-xxl > .row {
+    --bs-gutter-x: 24px;
+  }
+}

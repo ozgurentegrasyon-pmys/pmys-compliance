@@ -14,6 +14,7 @@ os.environ.setdefault("PMYS_CONTROL_URL", "http://pmys-main:8080")
 
 SECRET_KEY = os.environ["SECRET_KEY"]
 DEBUG = False
+DATA_UPLOAD_MAX_MEMORY_SIZE = 17 * 1024 * 1024
 ALLOWED_HOSTS = os.environ.get("ALLOWED_HOSTS", "*").split(",")
 SESSION_COOKIE_NAME = "pmys_compliance_session"
 CSRF_COOKIE_NAME = "pmys_compliance_csrf"

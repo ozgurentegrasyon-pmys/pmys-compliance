@@ -8,12 +8,14 @@ from whitenoise.storage import CompressedStaticFilesStorage
 
 class ComplianceStaticFilesStorage(CompressedStaticFilesStorage):
     @cached_property
-    def embed_css_version(self):
-        stylesheet = Path(settings.BASE_DIR) / "static" / "pmys-embed.css"
-        return sha256(stylesheet.read_bytes()).hexdigest()[:16]
+    def versions(self):
+        root = Path(settings.BASE_DIR) / "static"
+        return {
+            name: sha256((root / name).read_bytes()).hexdigest()[:16]
+            for name in ("pmys-embed.css", "pmys-embed.js", "pmys-charts.js", "report-results.js")
+        }
 
     def url(self, name):
         url = super().url(name)
-        if name == "pmys-embed.css":
-            return f"{url}?v={self.embed_css_version}"
-        return url
+        version = self.versions.get(name)
+        return f"{url}?v={version}" if version else url

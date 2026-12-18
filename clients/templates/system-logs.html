@@ -30,30 +30,21 @@
                         <div class="d-flex justify-content-between align-items-center mb-4">
                             <h1 class="pm-sr-only">Sistem günlükleri</h1>
                             <button type="button" class="pm-button btn btn-primary shadow-sm" data-bs-toggle="modal" data-bs-target="#downloadModal">
-                                <svg aria-hidden="true" focusable="false" class="pm-icon me-1"><use href="/ui/ikonlar.svg#arrow-down-to-line"></use></svg> PDF Raporu Al
+                                <svg aria-hidden="true" focusable="false" class="pm-icon me-1"><use href="/ui/ikonlar.svg#arrow-down-to-line"></use></svg> PDF raporu al
                             </button>
                         </div>
                         <div class="pm-card card shadow-none border">
-                            <div class="card-header border-bottom d-flex justify-content-between align-items-center">
+                            <div class="card-header border-bottom d-flex flex-wrap gap-2 justify-content-between align-items-center">
                                 <h2 class="mb-0">Son 150 sistem kaydı</h2>
                                 <div>
-                                    <span class="badge bg-label-secondary text-dark">Görünür: {{ total_logs }}</span>
+                                    <span class="badge bg-label-secondary text-dark">{{ total_logs }} kayıt</span>
                                     {% if archived_count > 0 %}
-                                        <span class="badge bg-label-info ms-2" title="Güvenlik politikası gereği eski loglar arşivlenmiştir.">
+                                        <span class="badge bg-label-info ms-2" title="Daha eski kayıtlar bu listede yer almıyor.">
                                             <svg aria-hidden="true" focusable="false" class="pm-icon me-1"><use href="/ui/ikonlar.svg#archive"></use></svg> {{ archived_count }} eski kayıt
                                         </span>
                                     {% endif %}
                                 </div>
                             </div>
-                            {% if archived_count > 0 %}
-                            <div class="alert alert-light-primary border-0 mx-4 mt-3 mb-0" style="background-color: #e7e7ff;">
-                                <small class="text-primary fw-bold">
-                                    <svg aria-hidden="true" focusable="false" class="pm-icon me-1"><use href="/ui/ikonlar.svg#info"></use></svg> Bilgi: Sistem performansı için sadece son 150 kayıt aktif listede tutulmaktadır. 
-                                    Daha eski kayıtlar veritabanında güvenli şekilde arşivlenmiştir.
-                                </small>
-                            </div>
-                            {% endif %}
-                            
                             <div class="table-responsive">
                                 <table class="table pm-time-table table-hover mb-0">
                                     <thead class="table-light">
@@ -70,7 +61,7 @@
                                         <tr>
                                             <td class="small">{{ log.created_at|date:"d.m.Y H:i:s" }}</td>
                                             <td>
-                                                <span class="badge 
+                                                <span class="badge
                                                     {% if log.level == 'CRITICAL' %}bg-label-danger
                                                     {% elif log.level == 'WARNING' %}bg-label-warning
                                                     {% elif log.level == 'ACTION' %}bg-label-primary
@@ -101,13 +92,13 @@
                                 <nav>
                                     <ul class="pagination pagination-sm mb-0">
                                         {% if page_obj.has_previous %}
-                                        <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}"><svg aria-hidden="true" focusable="false" class="pm-icon"><use href="/ui/ikonlar.svg#chevron-left"></use></svg></a></li>
+                                        <li class="page-item"><a class="page-link" aria-label="Önceki sayfa" href="?page={{ page_obj.previous_page_number }}"><svg aria-hidden="true" focusable="false" class="pm-icon"><use href="/ui/ikonlar.svg#chevron-left"></use></svg></a></li>
                                         {% endif %}
-                                        
-                                        <li class="page-item active"><a class="page-link">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</a></li>
-                                        
+
+                                        <li class="page-item active"><span class="page-link" aria-current="page">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span></li>
+
                                         {% if page_obj.has_next %}
-                                        <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}"><svg aria-hidden="true" focusable="false" class="pm-icon"><use href="/ui/ikonlar.svg#chevron-right"></use></svg></a></li>
+                                        <li class="page-item"><a class="page-link" aria-label="Sonraki sayfa" href="?page={{ page_obj.next_page_number }}"><svg aria-hidden="true" focusable="false" class="pm-icon"><use href="/ui/ikonlar.svg#chevron-right"></use></svg></a></li>
                                         {% endif %}
                                     </ul>
                                 </nav>
@@ -127,29 +118,63 @@
                     <button type="button" class="pm-close btn-close" data-bs-dismiss="modal" aria-label="Kapat"><svg class="pm-icon" aria-hidden="true" focusable="false"><use href="/ui/ikonlar.svg#x"></use></svg></button>
                 </div>
                 <div class="modal-body py-4">
-                    <label class="form-label fw-bold">Rapora kaç kayıt eklensin?</label>
+                    <label for="logCount" class="form-label fw-bold">Rapora kaç kayıt eklensin?</label>
                     <select id="logCount" aria-label="Rapora alınacak kayıt sayısı" class="form-select form-select-lg">
-                        <option value="30" selected>Son 30 Kayıt (Standart)</option>
-                        <option value="50">Son 50 Kayıt</option>
-                        <option value="100">Son 100 Kayıt</option>
+                        <option value="30" selected>Son 30 kayıt</option>
+                        <option value="50">Son 50 kayıt</option>
+                        <option value="100">Son 100 kayıt</option>
                         <option value="150">Tüm liste (son 150 kayıt)</option>
                     </select>
-                    <small class="text-muted mt-2 d-block">Kayıtlar en yeniden en eskiye doğru sıralanır.</small>
+                    <p class="text-danger mt-2 mb-0" id="log-error" role="alert"></p>
                 </div>
                 <div class="modal-footer border-top">
                     <button type="button" class="pm-button btn btn-outline-secondary" data-bs-dismiss="modal">İptal</button>
-                    <button type="button" class="pm-button btn btn-primary" onclick="generatePDF()">
-                        <svg aria-hidden="true" focusable="false" class="pm-icon me-1"><use href="/ui/ikonlar.svg#file"></use></svg> Raporu İndir
+                    <button type="button" class="pm-button btn btn-primary" id="download-logs">
+                        <svg aria-hidden="true" focusable="false" class="pm-icon me-1"><use href="/ui/ikonlar.svg#file"></use></svg> Raporu indir
                     </button>
                 </div>
             </div>
         </div>
     </div>
     <script src="{% static 'vendor/bootstrap-5.3/bootstrap.bundle.min.js' %}"></script>
-    <script>function generatePDF() {
-    const count = document.getElementById("logCount").value;
-    window.location.href = `/logs/download/?count=${count}`;
-    bootstrap.Modal.getInstance(document.getElementById("downloadModal")).hide();
-}</script>
+    <script>
+const modal = document.getElementById("downloadModal");
+const downloadButton = document.getElementById("download-logs");
+const select = document.getElementById("logCount");
+const error = document.getElementById("log-error");
+let download;
+
+modal.addEventListener("hide.bs.modal", () => {
+    download?.abort();
+    error.textContent = "";
+});
+
+downloadButton.addEventListener("click", async () => {
+    downloadButton.disabled = select.disabled = true;
+    error.textContent = "";
+    download = new AbortController();
+    try {
+        const response = await fetch("{% url 'logs-download' %}?count=" + select.value, {
+            signal: download.signal
+        });
+        if (!response.ok || !response.headers.get("content-type")?.includes("application/pdf")) {
+            throw new Error();
+        }
+        const file = await response.blob();
+        if (await file.slice(0, 5).text() !== "%PDF-") throw new Error();
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(file);
+        const name = response.headers.get("content-disposition")?.match(/filename="([a-zA-Z0-9_]+[.]pdf)"/);
+        link.download = name?.[1] || "Sistem_Log_Raporu.pdf";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        bootstrap.Modal.getInstance(modal).hide();
+    } catch (reason) {
+        if (reason.name !== "AbortError") error.textContent = "Rapor indirilemedi. Yeniden deneyin.";
+    } finally {
+        downloadButton.disabled = select.disabled = false;
+    }
+});
+</script>
 </body>
 </html>

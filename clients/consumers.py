@@ -22,12 +22,12 @@ class NotificationConsumer(AsyncJsonWebsocketConsumer):
         await self.channel_layer.group_discard("notifications", self.channel_name)
 
     async def notify(self, event):
-        print(f"[CONSUMER] Got event: {event}")
         await self.send_json(
             {
                 "id": event.get("id"),
                 "message": event.get("message"),
                 "created_at": event.get("created_at"),
                 "viewed": event.get("viewed"),
+                "unread_count": event.get("unread_count"),
             }
         )

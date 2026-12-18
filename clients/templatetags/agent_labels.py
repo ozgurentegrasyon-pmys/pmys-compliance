@@ -14,6 +14,7 @@ STATUS_LABELS = {
     "canceled": "İptal edildi",
     "failed": "Başarısız",
     "completed": "Tamamlandı",
+    "partial": "Kısmen tamamlandı",
 }
 
 MODE_LABELS = {"basic": "Temel", "advanced": "Gelişmiş", "hybrid": "Karma"}

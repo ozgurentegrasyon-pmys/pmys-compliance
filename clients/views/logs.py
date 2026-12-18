@@ -1,41 +1,47 @@
-from django.utils import timezone
-from django.shortcuts import render
+from ipaddress import ip_address
+
+from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.http import HttpResponse, JsonResponse
-from ..models import SystemLog
-from django.contrib.auth.decorators import login_required
+from django.shortcuts import render
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET
 from reportlab.lib.pagesizes import A4
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+
+from ..models import SystemLog
 from ..pdf_reports import report_table, styles_for_report
 
 
 def get_client_ip(request):
-    x_forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
-    if x_forwarded_for:
-        return x_forwarded_for.split(",")[0]
-    return request.META.get("REMOTE_ADDR")
+    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[0].strip()
+    try:
+        return str(ip_address(forwarded or request.META.get("REMOTE_ADDR")))
+    except ValueError:
+        return None
+
+
+def latest_logs(limit):
+    return SystemLog.objects.order_by("-created_at", "-pk")[:limit]
 
 
 @login_required
 @never_cache
+@require_GET
 def logs_page(request):
-    all_logs = SystemLog.objects.all().order_by("-created_at")[:150]
-    total_count = SystemLog.objects.count()
-    archived_count = max(0, total_count - 150)
-    paginator = Paginator(all_logs, 30)
-    page_number = request.GET.get("page")
-    page_obj = paginator.get_page(page_number)
-    context = {
-        "page_obj": page_obj,
-        "total_logs": all_logs.count(),
-        "archived_count": archived_count,
-    }
-    return render(request, "system-logs.html", context)
+    total = SystemLog.objects.count()
+    page = Paginator(latest_logs(150), 30).get_page(request.GET.get("page"))
+    return render(request, "system-logs.html", {
+        "page_obj": page,
+        "total_logs": min(total, 150),
+        "archived_count": max(0, total - 150),
+    })
 
 
 @login_required
 @never_cache
+@require_GET
 def download_logs_pdf(request):
     try:
         count = int(request.GET.get("count", 30))
@@ -43,35 +49,38 @@ def download_logs_pdf(request):
         count = 0
     if not 1 <= count <= 150:
         return JsonResponse({"error": "Kayıt sayısı 1 ile 150 arasında olmalıdır."}, status=400)
-    logs = SystemLog.objects.all().order_by("-created_at")[:count]
+    logs = list(latest_logs(count))
     response = HttpResponse(content_type="application/pdf")
-    response["Content-Disposition"] = f'attachment; filename="Sistem_Log_Raporu_{count}.pdf"'
+    response["Content-Disposition"] = f'attachment; filename="Sistem_Log_Raporu_{len(logs)}.pdf"'
     doc = SimpleDocTemplate(
         response, pagesize=A4, rightMargin=30, leftMargin=30, topMargin=30, bottomMargin=18
     )
-    elements = []
     styles = styles_for_report()
-    elements.append(Paragraph("Sistem günlüğü raporu", styles["Title"]))
-    elements.append(
-        Paragraph(f"Rapor tarihi: {timezone.localtime():%d.%m.%Y %H:%M}", styles["Normal"])
-    )
-    elements.append(Spacer(1, 15))
-    headers = ["Tarih", "Seviye", "Kullanıcı", "İşlem ve açıklama"]
-    rows = (
-        (
-            timezone.localtime(log.created_at).strftime("%d.%m.%Y %H:%M"),
-            log.level,
-            log.user or "Sistem",
-            log.message,
+    elements = [
+        Paragraph("Sistem günlüğü raporu", styles["Title"]),
+        Paragraph(f"Rapor tarihi: {timezone.localtime():%d.%m.%Y %H:%M}", styles["Normal"]),
+        Spacer(1, 15),
+    ]
+    if logs:
+        rows = (
+            (
+                timezone.localtime(log.created_at).strftime("%d.%m.%Y %H:%M:%S"),
+                log.get_level_display(),
+                log.user or "Sistem",
+                log.ip_address,
+                log.message,
+            )
+            for log in logs
         )
-        for log in logs
-    )
-    elements.append(report_table(headers, rows, [95, 60, 85, 270]))
+        headers = ["Tarih ve saat", "Seviye", "Kullanıcı", "IP adresi", "İşlem ve açıklama"]
+        elements.append(report_table(headers, rows, [74, 64, 73, 84, 218]))
+    else:
+        elements.append(Paragraph("Henüz sistem kaydı yok.", styles["Normal"]))
     doc.build(elements)
     SystemLog.objects.create(
         level="ACTION",
-        message=f"Son {count} kayıt için sistem günlüğü raporu indirildi.",
-        user=request.user.username,
+        message=f"Sistem günlüğünden {len(logs)} kayıt PDF olarak indirildi.",
+        user=getattr(request, "pmys_username", request.user.username),
         ip_address=get_client_ip(request),
     )
     return response

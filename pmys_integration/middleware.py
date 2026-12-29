@@ -1,6 +1,5 @@
 import hmac
 import os
-import re
 from django.contrib.auth import get_user_model
 from django.http import JsonResponse
 from django.urls import set_script_prefix
@@ -51,21 +50,5 @@ class GatewayMiddleware:
             and not location.startswith(("/apps/", "/api/modules/", "//"))
         ):
             response["Location"] = prefix + location
-        mime = response.get("Content-Type", "")
-        if not response.streaming and ("text/html" in mime or "javascript" in mime):
-            text = response.content.decode(response.charset or "utf-8")
-            routes = "static|api|integrity|settings|notifications|notifications-list|reports|competition|reports-consolidated|generate-pdf|violation-detail|agent-files-api|update-client-scan|delete-client|client-info|clients|logs|how-it-works|ws|login|logout"
-            text = re.sub(
-                r"""(["'`])/(?=(?:""" + routes + r""")(?:/|[?"'`]))""",
-                lambda match: match[1] + prefix + "/",
-                text,
-            )
-            text = re.sub(
-                r"""(href|action)=(["'])/\2""",
-                lambda match: match[1] + "=" + match[2] + prefix + "/" + match[2],
-                text,
-            )
-            response.content = text.encode(response.charset or "utf-8")
-            response["Content-Length"] = str(len(response.content))
         response["X-Frame-Options"] = "SAMEORIGIN"
         return response

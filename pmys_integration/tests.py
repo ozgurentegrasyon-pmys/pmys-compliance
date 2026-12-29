@@ -170,3 +170,20 @@ class IntegrationTests(TestCase):
         self.assertNotContains(response, f'href="{prefix}/clients/reports/')
         self.assertNotContains(response, f'href="{prefix}/clients/clients/')
         self.assertContains(response, f'href="{prefix}/integrity/">')
+
+    def test_device_paths_are_not_rewritten_as_gateway_urls(self):
+        self.record.scan_path = "/clients/ortak"
+        self.record.save(update_fields=["scan_path"])
+        Violation.objects.create(
+            client=self.record, file_path="/reports/belge.pdf", pii_type="Adres"
+        )
+        for prefix in ("/apps/compliance", "/api/modules/compliance"):
+            with self.subTest(prefix=prefix):
+                headers = {**self.headers, "HTTP_X_FORWARDED_PREFIX": prefix}
+                listing = self.client.get("/clients/", **headers)
+                self.assertContains(listing, 'data-path="/clients/ortak"')
+                self.assertContains(listing, f'"{prefix}/update-client-scan/"')
+                self.assertContains(listing, f'"{prefix}/clients/"')
+                overview = self.client.get("/", **headers)
+                self.assertContains(overview, 'title="/reports/belge.pdf"')
+                self.assertContains(overview, f'href="{prefix}/reports/?id=old-client"')

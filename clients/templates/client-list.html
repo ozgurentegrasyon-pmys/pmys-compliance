@@ -1,0 +1,69 @@
+<table class="table pm-device-table table-hover align-middle">
+  <thead class="table-light">
+    <tr>
+      <th>Ajan / Kullanıcı</th>
+      <th>Bağlantı durumu</th>
+      <th>IP adresi</th>
+      <th>Otomatik tarama</th>
+      <th>İşlem</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for client in clients %}
+    <tr data-client>
+      <td>
+        <div class="d-flex align-items-center">
+          <div class="avatar me-3">
+            <span class="avatar-initial rounded bg-label-primary"><svg aria-hidden="true" focusable="false" class="pm-icon"><use href="/ui/ikonlar.svg#monitor"></use></svg></span>
+          </div>
+          <div class="d-flex flex-column">
+            <span class="client-id-text">{{ client.display_name }}</span>
+            <small class="client-subtext">Sistem kullanıcısı: <b data-username>{{ client.username|default:"Oturum yok" }}</b></small>
+            <span class="pm-sr-only">{{ client.client_id }} <span data-mac>{{ client.mac_address|default:"" }}</span></span>
+          </div>
+        </div>
+      </td>
+      <td>
+        <span data-connection class="badge {{ client.is_online|yesno:'bg-label-success,bg-label-secondary' }}">{{ client.is_online|yesno:"Çevrimiçi,Çevrimdışı" }}</span>
+        <div class="mt-1 small text-muted" data-scan-state>{{ client.status_label }}</div>
+      </td>
+      <td><span class="badge bg-label-info" data-ip>{{ client.ip_address|default:"—" }}</span></td>
+      <td data-confirmed-active>
+        {% if client.is_active %}
+          <span class="badge bg-label-success">Aktif</span>
+        {% else %}
+          <span class="badge bg-label-secondary">Pasif</span>
+        {% endif %}
+      </td>
+      <td>
+        <button class="pm-button btn btn-primary shadow-sm"
+                data-id="{{ client.client_id }}" data-name="{{ client.display_name }}"
+                data-registered="{{ client.pmys_device_id|yesno:'true,false,false' }}"
+                data-settings-status="{{ client.settings_status }}"
+                data-settings-revision="{{ client.settings_revision }}"
+                data-progress="{{ client.scan_progress }}"
+                data-summary="{{ client.last_scan_summary }}"
+                data-counts="{{ client.scan_counts }}"
+                data-settings-feedback="{{ client.settings_feedback }}"
+                data-online="{{ client.is_online|yesno:'true,false' }}"
+                data-active="{{ client.is_active|yesno:'true,false' }}"
+                data-status="{{ client.current_status|default:'' }}"
+                data-status-label="{{ client.status_label }}"
+                data-task="{{ client.active_task_id }}"
+                data-mode="{{ client.scan_type|lower }}"
+                data-scanstart="{% if client.scan_start_time %}{{ client.scan_start_time|date:'c' }}{% else %}none{% endif %}"
+                data-jointime="{{ client.join_time|date:'d.m.Y H:i' }}"
+                data-lastscan="{{ client.last_scan|date:'d.m.Y H:i'|default:'Henüz yok' }}"
+                data-path="{{ client.scan_path|default:'Belirtilmedi' }}"
+                data-module-code="{{ client.module_code }}"
+                data-integrity="{{ client.integrity_status }}"
+                data-agent-controls disabled>
+            <svg aria-hidden="true" focusable="false" class="pm-icon me-1"><use href="/ui/ikonlar.svg#settings"></use></svg> Yönet
+        </button>
+      </td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="5" class="text-center text-muted">Kayıtlı ajan bulunmuyor.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>

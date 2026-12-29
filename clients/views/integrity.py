@@ -27,12 +27,16 @@ def integrity_page(request):
         Prefetch("integrity_violations", queryset=visible, to_attr="changes")
     )
     rows = [(client, event) for client in clients for event in client.changes or [None]]
-    return render(request, "reports-integrity.html", {
-        "rows": rows,
-        "total_count": len(clients),
-        "issue_count": sum(1 for _, event in rows if event and not event.is_resolved),
-        "module_type": "integrity",
-    })
+    return render(
+        request,
+        "reports-integrity.html",
+        {
+            "rows": rows,
+            "total_count": len(clients),
+            "issue_count": sum(1 for _, event in rows if event and not event.is_resolved),
+            "module_type": "integrity",
+        },
+    )
 
 
 def approval_error(message, status):
@@ -50,7 +54,12 @@ def resolve_integrity_api(request):
         event_id = int(data["id"])
         detected_at = datetime.fromisoformat(data["detected_at"])
         digest = data["hash"]
-        if event_id >= 2**63 or not timezone.is_aware(detected_at) or not isinstance(digest, str) or not digest:
+        if (
+            event_id >= 2**63
+            or not timezone.is_aware(detected_at)
+            or not isinstance(digest, str)
+            or not digest
+        ):
             raise ValueError
     except (ValueError, TypeError, KeyError):
         return approval_error("Onay bilgileri eksik veya geçersiz. Listeyi yenileyin.", 400)
@@ -58,7 +67,9 @@ def resolve_integrity_api(request):
         with transaction.atomic():
             event = IntegrityViolation.objects.select_for_update().get(pk=event_id)
             if event.new_hash != digest or event.detected_at != detected_at:
-                return approval_error("Bütünlük kaydı değişti. Listeyi yenileyip yeni değeri inceleyin.", 409)
+                return approval_error(
+                    "Bütünlük kaydı değişti. Listeyi yenileyip yeni değeri inceleyin.", 409
+                )
             if not event.is_resolved:
                 event.is_resolved = True
                 event.save(update_fields=["is_resolved"])
@@ -70,7 +81,9 @@ def resolve_integrity_api(request):
                     user=username,
                     ip_address=get_client_ip(request),
                 )
-                Notification.objects.create(message=f"{name} cihazındaki bütünlük değişikliği onaylandı.")
+                Notification.objects.create(
+                    message=f"{name} cihazındaki bütünlük değişikliği onaylandı."
+                )
     except IntegrityViolation.DoesNotExist:
         return approval_error("Bütünlük kaydı bulunamadı. Listeyi yenileyin.", 404)
     except DatabaseError:

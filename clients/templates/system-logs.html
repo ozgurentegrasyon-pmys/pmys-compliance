@@ -92,13 +92,13 @@
                                 <nav>
                                     <ul class="pagination pagination-sm mb-0">
                                         {% if page_obj.has_previous %}
-                                        <li class="page-item"><a class="page-link" aria-label="Önceki sayfa" href="?page={{ page_obj.previous_page_number }}"><svg aria-hidden="true" focusable="false" class="pm-icon"><use href="/ui/ikonlar.svg#chevron-left"></use></svg></a></li>
+                                        <li class="page-item"><a class="page-link" aria-label="Önceki sayfa" href="?page={{ page_obj.previous_page_number }}&amp;through={{ through }}"><svg aria-hidden="true" focusable="false" class="pm-icon"><use href="/ui/ikonlar.svg#chevron-left"></use></svg></a></li>
                                         {% endif %}
 
                                         <li class="page-item active"><span class="page-link" aria-current="page">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span></li>
 
                                         {% if page_obj.has_next %}
-                                        <li class="page-item"><a class="page-link" aria-label="Sonraki sayfa" href="?page={{ page_obj.next_page_number }}"><svg aria-hidden="true" focusable="false" class="pm-icon"><use href="/ui/ikonlar.svg#chevron-right"></use></svg></a></li>
+                                        <li class="page-item"><a class="page-link" aria-label="Sonraki sayfa" href="?page={{ page_obj.next_page_number }}&amp;through={{ through }}"><svg aria-hidden="true" focusable="false" class="pm-icon"><use href="/ui/ikonlar.svg#chevron-right"></use></svg></a></li>
                                         {% endif %}
                                     </ul>
                                 </nav>
@@ -154,14 +154,16 @@ downloadButton.addEventListener("click", async () => {
     error.textContent = "";
     download = new AbortController();
     try {
-        const response = await fetch("{% url 'logs-download' %}?count=" + select.value, {
+        const response = await fetch("{% url 'logs-download' %}?count=" + select.value + "&through={{ through }}", {
             signal: download.signal
         });
         if (!response.ok || !response.headers.get("content-type")?.includes("application/pdf")) {
             throw new Error();
         }
         const file = await response.blob();
-        if (await file.slice(0, 5).text() !== "%PDF-") throw new Error();
+        if (await file.slice(0, 5).text() !== "%PDF-" || !(await file.slice(-1024).text()).trimEnd().endsWith("%%EOF")) {
+            throw new Error();
+        }
         const link = document.createElement("a");
         link.href = URL.createObjectURL(file);
         const name = response.headers.get("content-disposition")?.match(/filename="([a-zA-Z0-9_]+[.]pdf)"/);

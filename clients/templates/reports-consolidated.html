@@ -285,16 +285,28 @@
                                             {% for log in recent_logs %}
                                             <li class="list-group-item d-flex justify-content-between align-items-center border-0 border-bottom">
                                                 <div class="d-flex align-items-center">
-                                                    <div class="badge rounded-pill bg-label-success me-3"><svg aria-hidden="true" focusable="false" class="pm-icon"><use href="/ui/ikonlar.svg#check"></use></svg></div>
+                                                    {% if log.current_status == "Partial" %}
+                                                    <div class="badge rounded-pill bg-label-warning me-3"><svg aria-hidden="true" focusable="false" class="pm-icon"><use href="/ui/ikonlar.svg#triangle-alert"></use></svg></div>
+                                                    {% else %}
+                                                    <div class="badge rounded-pill bg-label-secondary me-3"><svg aria-hidden="true" focusable="false" class="pm-icon"><use href="/ui/ikonlar.svg#clock"></use></svg></div>
+                                                    {% endif %}
                                                     <div>
                                                         <h6 class="mb-0" style="font-size: 0.8rem;">{{ log.display_name }}</h6>
                                                         <small class="text-muted">{{ log.last_scan|date:"d.m.Y H:i" }}</small>
+                                                        {% if log.current_status == "Partial" %}
+                                                        <small class="d-block fw-semibold">{{ log.current_status|agent_status }}{% if log.last_scan_errors %} · {{ log.last_scan_errors }} hata{% endif %}</small>
+                                                        {% endif %}
+                                                        {% if log.current_status == "Idle" or log.current_status == "Partial" %}
+                                                            {% if log.last_scan_files != None and log.last_scan_findings != None %}
+                                                            <small class="d-block text-muted">{{ log.last_scan_files }} dosya · {{ log.last_scan_findings }} bulgu</small>
+                                                            {% endif %}
+                                                        {% endif %}
                                                     </div>
                                                 </div>
                                                 {% if log.is_online %}<span class="badge bg-label-success">Çevrimiçi</span>{% else %}<span class="badge bg-label-secondary">Çevrimdışı</span>{% endif %}
                                             </li>
                                             {% empty %}
-                                            <li class="list-group-item text-center text-muted">Aktivite yok.</li>
+                                            <li class="list-group-item text-center text-muted">Henüz tamamlanmış bir tarama yok.</li>
                                             {% endfor %}
                                         </ul>
                                     </div>

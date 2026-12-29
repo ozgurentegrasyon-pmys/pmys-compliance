@@ -20,11 +20,15 @@ def settings_page(request):
     user = request.user
     managed = getattr(request, "pmys_gateway", False) or not user.has_usable_password()
     if request.method == "GET":
-        return render(request, "settings-page.html", {
-            "user": user,
-            "managed": managed,
-            "account_name": getattr(request, "pmys_username", user.username),
-        })
+        return render(
+            request,
+            "settings-page.html",
+            {
+                "user": user,
+                "managed": managed,
+                "account_name": getattr(request, "pmys_username", user.username),
+            },
+        )
     if managed:
         return JsonResponse({"error": "Bu hesabı PMYS yönetiyor."}, status=403)
     ip = get_client_ip(request)

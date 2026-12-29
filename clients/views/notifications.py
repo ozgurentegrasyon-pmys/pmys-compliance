@@ -1,3 +1,4 @@
+import json
 from hashlib import sha256
 
 from django.contrib.auth.decorators import login_required
@@ -19,7 +20,14 @@ def recent_notifications():
 @require_GET
 def notifications_page(request):
     notifications = list(recent_notifications())
-    state = ",".join(f"{item.pk}:{int(item.viewed)}" for item in notifications)
+    state = json.dumps(
+        [
+            (item.pk, item.viewed, item.message, item.created_at.isoformat())
+            for item in notifications
+        ],
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
     revision = sha256(state.encode()).hexdigest()[:20]
     if request.GET.get("revision") == revision:
         return HttpResponse(status=204)
@@ -32,12 +40,16 @@ def notifications_page(request):
         else:
             item.severity = "info"
     template = "notification-items.html" if "revision" in request.GET else "notifications-page.html"
-    return render(request, template, {
-        "revision": revision,
-        "notifications": notifications,
-        "unread_count": sum(1 for item in notifications if not item.viewed),
-        "through": max((item.pk for item in notifications), default=0),
-    })
+    return render(
+        request,
+        template,
+        {
+            "revision": revision,
+            "notifications": notifications,
+            "unread_count": sum(1 for item in notifications if not item.viewed),
+            "through": max((item.pk for item in notifications), default=0),
+        },
+    )
 
 
 @login_required

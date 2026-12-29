@@ -22,21 +22,38 @@ def get_client_ip(request):
         return None
 
 
-def latest_logs(limit):
-    return SystemLog.objects.order_by("-created_at", "-pk")[:limit]
+def log_snapshot(request):
+    raw = request.GET.get("through")
+    if raw is None:
+        through = SystemLog.objects.order_by("-pk").values_list("pk", flat=True).first() or 0
+    else:
+        through = int(raw)
+        if not 0 <= through < 2**63:
+            raise ValueError
+    logs = SystemLog.objects.filter(pk__lte=through).order_by("-created_at", "-pk")
+    return logs, through
 
 
 @login_required
 @never_cache
 @require_GET
 def logs_page(request):
-    total = SystemLog.objects.count()
-    page = Paginator(latest_logs(150), 30).get_page(request.GET.get("page"))
-    return render(request, "system-logs.html", {
-        "page_obj": page,
-        "total_logs": min(total, 150),
-        "archived_count": max(0, total - 150),
-    })
+    try:
+        logs, through = log_snapshot(request)
+    except ValueError:
+        return JsonResponse({"error": "Geçersiz günlük sınırı."}, status=400)
+    total = logs.count()
+    page = Paginator(logs[:150], 30).get_page(request.GET.get("page"))
+    return render(
+        request,
+        "system-logs.html",
+        {
+            "page_obj": page,
+            "through": str(through),
+            "total_logs": min(total, 150),
+            "archived_count": max(0, total - 150),
+        },
+    )
 
 
 @login_required
@@ -49,7 +66,11 @@ def download_logs_pdf(request):
         count = 0
     if not 1 <= count <= 150:
         return JsonResponse({"error": "Kayıt sayısı 1 ile 150 arasında olmalıdır."}, status=400)
-    logs = list(latest_logs(count))
+    try:
+        records, _ = log_snapshot(request)
+    except ValueError:
+        return JsonResponse({"error": "Geçersiz günlük sınırı."}, status=400)
+    logs = list(records[:count])
     response = HttpResponse(content_type="application/pdf")
     response["Content-Disposition"] = f'attachment; filename="Sistem_Log_Raporu_{len(logs)}.pdf"'
     doc = SimpleDocTemplate(

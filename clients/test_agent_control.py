@@ -47,12 +47,37 @@ class AgentControlTests(TestCase):
         )
 
     def post(self, url, data):
-        return self.client.post(
-            url, data, content_type="application/json", **self.headers
-        )
+        return self.client.post(url, data, content_type="application/json", **self.headers)
 
     def info(self):
         return self.client.get("/client-info/ozgur/", **self.headers).json()["client"]
+
+    def test_toggle_preserves_the_confirmed_method_and_scope(self):
+        Client.objects.filter(pk=self.device.pk).update(scan_type="advanced", module_code=2)
+        response = self.post("/clients/", {"client_id": self.device.pk, "is_active": True})
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(
+            self.queue.call_args.args[-1]["client"],
+            {
+                "client_id": self.device.pk,
+                "is_active": True,
+                "scan_type": "advanced",
+                "module_code": 2,
+            },
+        )
+        self.assertFalse(self.info()["is_active"])
+
+    def test_integrity_hash_case_does_not_create_an_incident(self):
+        IntegrityViolation.objects.create(client=self.device, new_hash="A" * 64, is_resolved=True)
+        for value in ["a", "B", "b"]:
+            response = self.post(
+                "/internal/agent/heartbeat",
+                {**self.heartbeat, "telemetry": {"integrity_hash": value * 64}},
+            )
+            self.assertEqual(response.status_code, 200)
+        self.assertEqual(IntegrityViolation.objects.count(), 2)
+        self.assertEqual(Notification.objects.count(), 1)
+        self.assertEqual(IntegrityViolation.objects.get(is_resolved=False).new_hash, "b" * 64)
 
     def test_wrong_methods(self):
         for url in ["/update-client-scan/", "/delete-client/ozgur/"]:
@@ -81,6 +106,39 @@ class AgentControlTests(TestCase):
         self.assertFalse(SystemLog.objects.exists())
         self.assertFalse(Notification.objects.exists())
 
+    def test_unavailable_directories_are_not_offered_or_queued(self):
+        page = self.client.get("/clients/", **self.headers)
+        self.assertContains(page, "Tüm izinli dizinler")
+        self.assertContains(page, "PDF, DOCX, ODT ve TXT")
+        for path in ("/home", "/etc", "/var/www", "/opt", "/root/data", "/data/test/.config"):
+            with self.subTest(path=path):
+                self.assertNotContains(page, f'value="{path}"')
+                reply = self.post("/update-client-scan/", {**self.scan, "path": path})
+                self.assertEqual(reply.status_code, 400)
+                self.assertIn("izin", reply.json()["message"])
+        self.queue.assert_not_called()
+        self.assertFalse(self.info()["active_task_id"])
+        response = self.post(
+            "/update-client-scan/", {**self.scan, "path": "/data01/izinli/test.txt"}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.queue.call_args.args[-1]["path"], "/data01/izinli/test.txt")
+
+    def test_agent_list_updates_without_duplicating_the_modal(self):
+        def current():
+            return self.client.get("/clients/?list=1", **self.headers)
+
+        first = current()
+        self.assertContains(first, 'data-online="true"')
+        self.assertNotContains(first, 'id="clientModal"')
+        Client.objects.filter(pk=self.device.pk).update(last_request_time=None)
+        Client.objects.create(client_id="yeni", hostname="İkinci cihaz")
+        changed = current()
+        self.assertContains(changed, 'data-online="false"', count=2)
+        self.assertContains(changed, 'data-id="yeni"')
+        self.assertIn("no-store", changed.headers["Cache-Control"])
+        self.assertEqual(self.client.get("/clients/?list=1").status_code, 403)
+
     def test_malformed_queue_replies_do_not_leave_a_phantom_scan(self):
         for reply in [
             None,
@@ -90,13 +148,9 @@ class AgentControlTests(TestCase):
             {"id": "t", "status": "failed"},
         ]:
             self.queue.return_value = reply
+            self.assertEqual(self.post("/update-client-scan/", self.scan).status_code, 503)
             self.assertEqual(
-                self.post("/update-client-scan/", self.scan).status_code, 503
-            )
-            self.assertEqual(
-                self.post(
-                    "/clients/", {"client_id": "ozgur", "is_active": True}
-                ).status_code,
+                self.post("/clients/", {"client_id": "ozgur", "is_active": True}).status_code,
                 503,
             )
         self.assertFalse(self.info()["active_task_id"])
@@ -116,18 +170,28 @@ class AgentControlTests(TestCase):
         self.device.save()
         self.assertEqual(self.post("/update-client-scan/", self.scan).status_code, 409)
         self.assertEqual(
-            self.post(
-                "/clients/", {"client_id": "ozgur", "is_active": False}
-            ).status_code,
+            self.post("/clients/", {"client_id": "ozgur", "is_active": False}).status_code,
             409,
         )
         self.assertEqual(
-            self.post(
-                "/update-client-scan/", {**self.scan, "client_id": "missing"}
-            ).status_code,
+            self.post("/update-client-scan/", {**self.scan, "client_id": "missing"}).status_code,
             404,
         )
         self.queue.assert_not_called()
+
+    def test_repeated_cancel_request_does_not_create_duplicate_events(self):
+        self.assertEqual(self.post("/update-client-scan/", self.scan).status_code, 200)
+        cancel = {**self.scan, "action": "cancel"}
+        with patch("pmys_integration.transport.requests.post") as call:
+            call.return_value.json.return_value = {"status": "running", "cancelled": True}
+            first = self.post("/update-client-scan/", cancel)
+            self.assertEqual(first.status_code, 200)
+            counts = (Notification.objects.count(), SystemLog.objects.count())
+            repeat = self.post("/update-client-scan/", cancel)
+            self.assertEqual(repeat.status_code, 200)
+            self.assertEqual(repeat.json()["scan"], first.json()["scan"])
+            self.assertEqual((Notification.objects.count(), SystemLog.objects.count()), counts)
+            self.assertEqual(call.call_count, 1)
 
     def test_cancellation_error_rolls_back_and_can_be_retried(self):
         self.post("/update-client-scan/", self.scan)
@@ -158,9 +222,7 @@ class AgentControlTests(TestCase):
         self.assertEqual(Notification.objects.count(), 1)
 
     def test_partial_heartbeat_keeps_known_inventory(self):
-        self.assertEqual(
-            self.post("/internal/agent/heartbeat", self.heartbeat).status_code, 200
-        )
+        self.assertEqual(self.post("/internal/agent/heartbeat", self.heartbeat).status_code, 200)
         state = self.info()
         self.assertEqual(
             (state["mac_address"], state["ip_address"], state["username"]),
@@ -176,6 +238,13 @@ class AgentControlTests(TestCase):
             {"telemetry": []},
             {"inventory": {"ip_address": "invalid"}},
             {"inventory": {"users": "abc"}},
+            {"inventory": {"users": [None]}},
+            {"inventory": {"users": [{"name": "abc"}]}},
+            {"inventory": {"hostname": True}},
+            {"inventory": {"ip_address": False}},
+            {"inventory": {"mac_address": "a\x00b"}},
+            {"telemetry": {"integrity_hash": "a\x00"}},
+            {"telemetry": {"changed_files": ["/data/a/../b"]}},
             {"telemetry": {"changed_files": "a"}},
             {"telemetry": {"changed_files": ["relative"]}},
         ]:
@@ -195,11 +264,7 @@ class AgentControlTests(TestCase):
                 {**self.heartbeat, "telemetry": {"integrity_hash": value}},
             )
         self.assertEqual(
-            list(
-                IntegrityViolation.objects.order_by("id").values_list(
-                    "new_hash", "is_resolved"
-                )
-            ),
+            list(IntegrityViolation.objects.order_by("id").values_list("new_hash", "is_resolved")),
             [("a", True), ("b", False), ("c", False)],
         )
         self.assertEqual(Notification.objects.count(), 2)
@@ -219,9 +284,7 @@ class AgentControlTests(TestCase):
         self.assertFalse(self.info()["active_task_id"])
         self.queue.side_effect = None
         for _ in range(2):
-            self.assertEqual(
-                self.post("/internal/agent/heartbeat", beat).status_code, 200
-            )
+            self.assertEqual(self.post("/internal/agent/heartbeat", beat).status_code, 200)
         self.assertEqual(self.queue.call_count, 2)
         self.assertEqual(self.queue.call_args.args[-1]["files"], ["/tmp/t"])
         self.assertEqual(self.info()["active_task_id"], "task")
@@ -240,9 +303,7 @@ class AgentControlTests(TestCase):
             "/internal/agent/result",
             {**self.delivery, "result": {"module_code": 2, "files": files}},
         )
-        self.assertEqual(
-            list(Violation.objects.values_list("module_code", flat=True)), [1]
-        )
+        self.assertEqual(list(Violation.objects.values_list("module_code", flat=True)), [1])
         files[0]["deleted"] = True
         self.post(
             "/internal/agent/result",
@@ -266,9 +327,7 @@ class AgentControlTests(TestCase):
         ]:
             with self.subTest(data=data):
                 self.assertEqual(
-                    self.post(
-                        "/internal/agent/result", {**self.delivery, **data}
-                    ).status_code,
+                    self.post("/internal/agent/result", {**self.delivery, **data}).status_code,
                     400,
                 )
         self.assertFalse(TaskReceipt.objects.exists())
@@ -288,9 +347,7 @@ class AgentControlTests(TestCase):
     def test_partial_failure_cancellation_and_duplicate(self):
         self.post("/update-client-scan/", self.scan)
         payload = {
-            "files": [
-                {"file_path": "/y", "results": [{"entity": "test", "score": 50}]}
-            ],
+            "files": [{"file_path": "/y", "results": [{"entity": "test", "score": 50}]}],
             "errors": [{"file_path": "/x", "error": "unreadable"}],
         }
         for _ in range(2):
@@ -301,9 +358,7 @@ class AgentControlTests(TestCase):
                 200,
             )
         self.assertEqual(self.info()["current_status"], "Partial")
-        self.assertEqual(
-            Notification.objects.filter(message__contains="bulgu").count(), 1
-        )
+        self.assertEqual(Notification.objects.filter(message__contains="bulgu").count(), 1)
         self.assertEqual(SystemLog.objects.filter(level="WARNING").count(), 1)
         self.assertEqual(Violation.objects.count(), 1)
         self.assertEqual(
@@ -320,9 +375,7 @@ class AgentControlTests(TestCase):
         self.assertTrue(self.info()["is_active"])
         self.assertEqual(self.info()["scan_type"], "advanced")
         self.assertEqual(
-            self.post(
-                "/clients/", {"client_id": "ozgur", "is_active": False}
-            ).status_code,
+            self.post("/clients/", {"client_id": "ozgur", "is_active": False}).status_code,
             202,
         )
         self.assertEqual(SystemLog.objects.get().user, "test")

@@ -46,7 +46,9 @@ class RecordsTests(TestCase):
         response = self.client.get("/integrity/")
         self.assertContains(response, first.new_hash)
         self.assertContains(response, second.new_hash)
-        self.assertContains(response, 'class="pm-button btn btn-primary btn-sm rounded-pill resolve-btn"', count=2)
+        self.assertContains(
+            response, 'class="pm-button btn btn-primary btn-sm rounded-pill resolve-btn"', count=2
+        )
         self.assertContains(response, "İdari işler bütünlük özeti")
 
     def test_approval_is_idempotent_and_audited(self):
@@ -67,7 +69,9 @@ class RecordsTests(TestCase):
         for value in [None, True, {}, -1, "", 1.1, 2**65]:
             self.assertEqual(self.approve(item, id=value).status_code, 400)
         for data in ["[]", "null", "{}", "{"]:
-            response = self.client.post("/api/integrity/resolve/", data, content_type="application/json")
+            response = self.client.post(
+                "/api/integrity/resolve/", data, content_type="application/json"
+            )
             self.assertEqual(response.status_code, 400)
         item.refresh_from_db()
         self.assertFalse(item.is_resolved)
@@ -76,7 +80,10 @@ class RecordsTests(TestCase):
 
     def test_approval_writes_are_atomic(self):
         item = self.violation()
-        with patch("clients.views.integrity.SystemLog.objects.create", side_effect=IntegrityError("internal")):
+        with patch(
+            "clients.views.integrity.SystemLog.objects.create",
+            side_effect=IntegrityError("internal"),
+        ):
             with self.assertLogs("clients.views.integrity", level="ERROR"):
                 response = self.approve(item)
         self.assertEqual(response.status_code, 503)
@@ -109,6 +116,23 @@ class RecordsTests(TestCase):
         self.assertNotContains(part, "notification-unread")
         Notification.objects.create(message="İkinci")
         self.assertContains(self.client.get(url, {"revision": part.context["revision"]}), "İkinci")
+
+    def test_notification_poll_detects_a_corrected_message_or_timestamp(self):
+        item = Notification.objects.create(message="İlk bildirim")
+        url = "/notifications/"
+        revision = self.client.get(url).context["revision"]
+        Notification.objects.filter(pk=item.pk).update(message="Düzeltilmiş bildirim")
+        corrected = self.client.get(url, {"revision": revision})
+        self.assertContains(corrected, "Düzeltilmiş bildirim")
+        revision = corrected.context["revision"]
+        stamp = datetime(2026, 12, 17, 22, 35, tzinfo=UTC)
+        Notification.objects.filter(pk=item.pk).update(created_at=stamp)
+        with timezone.override("Europe/Istanbul"):
+            updated = self.client.get(url, {"revision": revision})
+        self.assertContains(updated, "18.12.2026 01:35")
+        self.assertEqual(
+            self.client.get(url, {"revision": updated.context["revision"]}).status_code, 204
+        )
 
     def test_read_all_excludes_newer_messages(self):
         first = Notification.objects.create(message="İlk")
@@ -147,7 +171,9 @@ class RecordsTests(TestCase):
         topic, event = send.return_value.call_args.args
         self.assertEqual(topic, "notifications")
         self.assertEqual(event["unread_count"], 100)
-        self.assertEqual(event["created_at"], timezone.localtime(item.created_at).strftime("%Y-%m-%d %H:%M:%S"))
+        self.assertEqual(
+            event["created_at"], timezone.localtime(item.created_at).strftime("%Y-%m-%d %H:%M:%S")
+        )
 
     def test_empty_states_and_forwarded_ip(self):
         self.assertContains(self.client.get("/notifications/"), "Henüz bildirim yok.")
@@ -157,11 +183,47 @@ class RecordsTests(TestCase):
         self.assertIn("Sistem_Log_Raporu_0.pdf", response["Content-Disposition"])
         self.assertEqual(SystemLog.objects.get().ip_address, "192.0.2.8")
 
+    def test_log_pagination_and_export_keep_the_same_records_after_new_events(self):
+        SystemLog.objects.bulk_create(
+            [SystemLog(level="INFO", message=f"Kayıt {n}") for n in range(61)]
+        )
+        first = self.client.get("/logs/")
+        through = first.context["page_obj"][0].pk
+        initial = list(SystemLog.objects.order_by("-created_at", "-pk"))
+        SystemLog.objects.create(level="INFO", message="Yeni olay")
+        second = self.client.get("/logs/", {"page": 2, "through": through})
+        self.assertEqual(list(second.context["page_obj"]), initial[30:60])
+        self.assertEqual(second.context["total_logs"], 61)
+        self.assertContains(first, f"?page=2&amp;through={through}")
+        self.assertContains(second, f"?page=1&amp;through={through}")
+        rows = []
+
+        def capture(headers, data, widths):
+            rows.extend(data)
+            return report_table(headers, rows, widths)
+
+        with patch("clients.views.logs.report_table", side_effect=capture):
+            result = self.client.get("/logs/download/", {"count": 30, "through": through})
+        self.assertTrue(result.content.startswith(b"%PDF-"))
+        self.assertEqual([row[-1] for row in rows], [item.message for item in initial[:30]])
+        self.assertGreater(self.client.get("/logs/").context["total_logs"], 61)
+
+    def test_log_snapshot_rejects_invalid_boundaries(self):
+        for endpoint in ("/logs/", "/logs/download/"):
+            for limit in ("hatali", -1, 2**63):
+                with self.subTest(endpoint=endpoint, limit=limit):
+                    self.assertEqual(self.client.get(endpoint, {"through": limit}).status_code, 400)
+        self.assertFalse(SystemLog.objects.exists())
+
     def test_log_order_and_pdf_data_match(self):
-        SystemLog.objects.bulk_create([
-            SystemLog(level="WARNING", user="İdil", ip_address="192.0.2.103", message=f"İşlem {n}")
-            for n in range(153)
-        ])
+        SystemLog.objects.bulk_create(
+            [
+                SystemLog(
+                    level="WARNING", user="İdil", ip_address="192.0.2.103", message=f"İşlem {n}"
+                )
+                for n in range(153)
+            ]
+        )
         SystemLog.objects.update(created_at=timezone.now())
         page = self.client.get("/logs/?page=1")
         self.assertEqual(page.context["archived_count"], 3)
@@ -197,9 +259,9 @@ class LocalProfileTests(TestCase):
         get_user_model().objects.create_user("diger")
 
     def update(self, **overrides):
-        request = RequestFactory().post("/settings/", {
-            "old_password": "test-only-account", "username": "yeni", **overrides
-        })
+        request = RequestFactory().post(
+            "/settings/", {"old_password": "test-only-account", "username": "yeni", **overrides}
+        )
         request.session = SessionStore()
         request._messages = FallbackStorage(request)
         request.user = self.user
@@ -227,7 +289,9 @@ class LocalProfileTests(TestCase):
         self.assertEqual(SystemLog.objects.get().user, "yeni")
 
     def test_password_change_ends_local_session(self):
-        response = self.update(password="a-test-password!1234", confirm_password="a-test-password!1234")
+        response = self.update(
+            password="a-test-password!1234", confirm_password="a-test-password!1234"
+        )
         self.assertEqual(response.status_code, 302)
         self.assertIn("password_updated", response.url)
         self.assertTrue(self.user.check_password("a-test-password!1234"))

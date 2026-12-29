@@ -28,7 +28,9 @@ def publish_notification(notification_id):
 @receiver(post_save, sender=Notification)
 def send_notification(sender, instance, created, **kwargs):
     if created:
-        latest = Notification.objects.order_by("-created_at", "-pk").values_list("pk", flat=True)[:100]
+        latest = Notification.objects.order_by("-created_at", "-pk").values_list("pk", flat=True)[
+            :100
+        ]
         Notification.objects.exclude(pk__in=latest).delete()
         notification_id = instance.pk
         transaction.on_commit(lambda: publish_notification(notification_id), robust=True)

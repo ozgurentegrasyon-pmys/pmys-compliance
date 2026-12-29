@@ -1,4 +1,4 @@
-{% load static agent_labels %}
+{% load static %}
 <!doctype html>
 <html data-pm-module="compliance" lang="tr">
 <head>
@@ -99,7 +99,34 @@
     #m-scan-status-text { white-space: normal; margin-top: 1rem; }
     #connection-feedback:empty, #agent-settings-feedback:empty { display: none; }
     .module-item input { flex: 0 0 auto; }
-    .terminal-box { height: 240px; }
+    #scan-feedback:empty, #m-scan-counts:empty { display: none; }
+    #m-scan-result {
+        padding: 12px 14px;
+        border-left: 3px solid var(--pm-accent);
+        background: var(--pm-soft);
+        color: var(--pm-ink);
+        border-radius: 8px;
+    }
+    #m-scan-result[data-state="Failed"] { border-color: var(--pm-danger); }
+    #m-scan-result[data-state="Partial"] { border-color: var(--pm-warning); }
+    #m-scan-result[data-state="Idle"] { border-color: var(--pm-success); }
+    #m-scan-counts { color: var(--pm-muted); margin-top: 4px; }
+    #clientModal #m-stop-btn { height: 100%; }
+    #clientModal legend { float: none; }
+    #clientModal .path-item, #clientModal .module-item,
+    #clientModal .path-item label, #clientModal .module-item label { cursor: pointer; }
+    #clientModal .path-item input { flex-shrink: 0; margin-top: 0; }
+    #clientModal .path-item:has(:checked) { border-color: var(--pm-accent); background: var(--pm-accent-soft) !important; }
+    #clientModal .path-item:hover { transform: none; }
+    #clientModal .path-item:focus-within { outline: 2px solid var(--pm-accent); outline-offset: 1px; }
+    #clientModal .terminal-box { height: 210px; padding: 12px; font: inherit; font-size: .9rem; }
+    #clientModal .log-item { border-left: 0; padding-left: 0; font-weight: 500; }
+    @media (max-width: 600px) {
+        #clientModal .terminal-box { height: 135px; margin-bottom: 12px; }
+        #clientModal .path-selection-container { grid-template-columns: repeat(2,minmax(0,1fr)); padding: 8px; }
+        #clientModal .path-item { padding: 8px; font-size: .85rem; }
+        #clientModal .modal-header { position: sticky; top: 0; z-index: 5; background: var(--pm-surface) !important; }
+    }
     #clientModal .modal-dialog { max-width: min(1300px, calc(100% - 1rem)); }
     #clientModal .modal-content { overflow-wrap: anywhere; }
     #clientModal .pm-button { white-space: normal; }
@@ -117,81 +144,18 @@
               <div class="card-header d-flex justify-content-between align-items-center">
                 <h1 class="pm-sr-only">Bağlı ajanlar</h1>
                 <input class="form-control" type="search" aria-label="Ajan ara" data-pm-filter=".pm-device-table tbody tr[data-client]" placeholder="Cihaz, kullanıcı, IP veya MAC adresi" style="max-width:25rem">
-                <span class="badge bg-label-secondary ms-2">{{ clients|length }} ajan</span>
+                <span id="agent-count" class="badge bg-label-secondary ms-2">{{ clients|length }} ajan</span>
               </div>
+              <p id="agent-list-feedback" role="status" class="small text-warning mx-3 mt-2" hidden></p>
               <div class="table-responsive text-nowrap">
-                <table class="table pm-device-table table-hover align-middle">
-                  <thead class="table-light">
-                    <tr>
-                      <th>Ajan / Kullanıcı</th>
-                      <th>Bağlantı durumu</th>
-                      <th>IP adresi</th>
-                      <th>Otomatik tarama</th>
-                      <th>İşlem</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {% for client in clients %}
-                    <tr data-client>
-                      <td>
-                        <div class="d-flex align-items-center">
-                          <div class="avatar me-3">
-                            <span class="avatar-initial rounded bg-label-primary"><svg aria-hidden="true" focusable="false" class="pm-icon"><use href="/ui/ikonlar.svg#monitor"></use></svg></span>
-                          </div>
-                          <div class="d-flex flex-column">
-                            <span class="client-id-text">{{ client.display_name }}</span>
-                            <small class="client-subtext">Sistem kullanıcısı: <b data-username>{{ client.username|default:"Oturum yok" }}</b></small>
-                            <span class="pm-sr-only">{{ client.client_id }} <span data-mac>{{ client.mac_address|default:"" }}</span></span>
-                          </div>
-                        </div>
-                      </td>
-                      <td>
-                        <span data-connection class="badge {{ client.is_online|yesno:'bg-label-success,bg-label-secondary' }}">{{ client.is_online|yesno:"Çevrimiçi,Çevrimdışı" }}</span>
-                        <div class="mt-1 small text-muted" data-scan-state>{{ client.current_status|agent_status }}</div>
-                      </td>
-                      <td><span class="badge bg-label-info" data-ip>{{ client.ip_address|default:"—" }}</span></td>
-                      <td data-confirmed-active>
-                        {% if client.is_active %}
-                          <span class="badge bg-label-success">Aktif</span>
-                        {% else %}
-                          <span class="badge bg-label-secondary">Pasif</span>
-                        {% endif %}
-                      </td>
-                      <td>
-                        <button class="pm-button btn btn-primary shadow-sm"
-                                data-id="{{ client.client_id }}" data-name="{{ client.display_name }}"
-                                data-registered="{{ client.pmys_device_id|yesno:'true,false,false' }}"
-                                data-settings-status="{{ client.settings_status }}"
-                                data-settings-feedback="{{ client.settings_feedback }}"
-                                data-online="{{ client.is_online|yesno:'true,false' }}"
-                                data-active="{{ client.is_active|yesno:'true,false' }}"
-                                data-status="{{ client.current_status|default:'' }}"
-                                data-status-label="{{ client.current_status|agent_status }}"
-                                data-task="{{ client.active_task_id }}"
-                                data-mode="{{ client.scan_type|lower }}"
-                                data-scanstart="{% if client.scan_start_time %}{{ client.scan_start_time|date:'c' }}{% else %}none{% endif %}"
-                                data-jointime="{{ client.join_time|date:'d.m.Y H:i' }}"
-                                data-lastscan="{{ client.last_scan|date:'d.m.Y H:i'|default:'Henüz yok' }}"
-                                data-path="{{ client.scan_path|default:'Belirtilmedi' }}"
-                                data-module-code="{{ client.module_code }}"
-                                data-integrity="{{ client.integrity_status }}"
-                                data-agent-controls disabled>
-                            <svg aria-hidden="true" focusable="false" class="pm-icon me-1"><use href="/ui/ikonlar.svg#settings"></use></svg> Yönet
-                        </button>
-                      </td>
-                    </tr>
-                    {% empty %}
-                    <tr><td colspan="5" class="text-center text-muted">Kayıtlı ajan bulunmuyor.</td></tr>
-                    {% endfor %}
-                  </tbody>
-                </table>
+                {% include "client-list.html" %}
               </div>
             </div>
             <div class="modal fade" id="clientModal" aria-labelledby="pm-agent-control-title" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
               <div class="modal-dialog modal-xl modal-dialog-centered">
                 <div class="modal-content border-0 shadow-lg">
                   <div class="modal-header bg-label-primary p-4 border-bottom">
-                    <h2 id="pm-agent-control-title" class="modal-title fw-bold text-dark fs-5"><svg aria-hidden="true" focusable="false" class="pm-icon me-2"><use href="/ui/ikonlar.svg#cpu"></use></svg> Ajan yönetimi ve analiz</h2>
+                    <h2 id="pm-agent-control-title" class="modal-title fw-bold text-dark fs-5"><svg aria-hidden="true" focusable="false" class="pm-icon me-2"><use href="/ui/ikonlar.svg#cpu"></use></svg> Ajan ve tarama ayarları</h2>
                     <button type="button" class="pm-close btn-close" data-bs-dismiss="modal" aria-label="Kapat"><svg class="pm-icon" aria-hidden="true" focusable="false"><use href="/ui/ikonlar.svg#x"></use></svg></button>
                   </div>
                   <div class="modal-body p-4">
@@ -218,7 +182,7 @@
                           <hr>
                           <div class="text-start small">
                             <div class="mb-2 text-muted"><b>Son tamamlanan tarama:</b> <span id="m-last-scan" class="text-dark">-</span></div>
-                            <div class="mb-2 text-muted"><b>Ajanın yöntemi:</b> <span id="m-last-mode" class="text-primary">-</span></div>
+                            <div class="mb-2 text-muted"><b>Kayıtlı yöntem:</b> <span id="m-last-mode" class="text-primary">-</span></div>
                             <div class="text-muted"><b>Son istenen hedef:</b> <span id="m-last-path" class="text-info" style="word-break: break-all;">-</span></div>
                           </div>
                         </div>
@@ -228,7 +192,7 @@
                             <option value="true"> Aktif</option>
                             <option value="false"> Pasif</option>
                           </select>
-                          <label class="form-label fw-bold" for="m-mode">Analiz modu</label>
+                          <label class="form-label fw-bold" for="m-mode">Tarama yöntemi</label>
                           <select id="m-mode" class="form-select mb-3">
                             <option value="basic">Temel (hızlı)</option>
                             <option value="advanced">Gelişmiş (yapay zekâ)</option>
@@ -242,15 +206,16 @@
                             </div>
                             <div class="module-item">
                                 <input type="checkbox" class="mod-cb" id="mod_kvkk">
-                                <label for="mod_kvkk" style="cursor:pointer">KVKK ve GDPR modülü</label>
+                                <label for="mod_kvkk" style="cursor:pointer">KVKK ve GDPR</label>
                             </div>
                             <div class="module-item">
                                 <input type="checkbox" class="mod-cb" id="mod_rekabet">
-                                <label for="mod_rekabet" style="cursor:pointer">Rekabet Kanunu Modülü</label>
+                                <label for="mod_rekabet" style="cursor:pointer">Rekabet Kanunu</label>
                             </div>
                           </div>
                           <button class="pm-button btn btn-success w-100 mb-4 fw-bold" id="save-agent-settings" onclick="submitAction('settings')">Ayarları kaydet</button>
                           <p id="agent-settings-feedback" role="status" aria-live="polite"></p>
+                          <button type="button" class="pm-button btn btn-outline-secondary w-100" id="reload-agent-settings" hidden>Güncel ayarları yükle</button>
                           <hr>
                           <button class="pm-button btn btn-label-danger btn-sm w-100" id="delete-agent" onclick="submitAction('delete')">
                             <svg aria-hidden="true" focusable="false" class="pm-icon me-1"><use href="/ui/ikonlar.svg#trash-2"></use></svg> Uyumluluk kaydını sil
@@ -264,35 +229,39 @@
                             </div>
                             <p id="connection-feedback" role="status" class="text-danger"></p>
                         </div>
-                        <div class="mb-4">
-                            <label class="form-label fw-bold fs-6">Taranacak dizinler</label>
+                        <fieldset class="mb-3">
+                            <legend class="form-label fw-bold fs-6">Taranacak dizinler</legend>
                             <div class="path-selection-container">
-                                <div class="path-item"><input class="form-check-input path-cb" type="checkbox" value="MASAUSTU" id="c1" checked> <label for="c1">Masaüstü</label></div>
+                                <div class="path-item"><input class="form-check-input path-cb" type="checkbox" value="MASAUSTU" id="c1"> <label for="c1">Masaüstü</label></div>
                                 <div class="path-item"><input class="form-check-input path-cb" type="checkbox" value="BELGELER" id="c2"> <label for="c2">Belgeler</label></div>
                                 <div class="path-item"><input class="form-check-input path-cb" type="checkbox" value="INDIRILENLER" id="c3"> <label for="c3">İndirilenler</label></div>
-                                <div class="path-item"><input class="form-check-input path-cb" type="checkbox" value="/etc" id="c4"> <label class="text-danger fw-bold" for="c4">/etc (Sistem)</label></div>
-                                <div class="path-item"><input class="form-check-input path-cb" type="checkbox" value="/var/www" id="c5"> <label class="text-info fw-bold" for="c5">/var/www</label></div>
-                                <div class="path-item"><input class="form-check-input path-cb" type="checkbox" value="/opt" id="c8"> <label for="c8">/opt</label></div>
-                                <div class="path-item"><input class="form-check-input path-cb" type="checkbox" value="/home" id="c6"> <label for="c6">/home</label></div>
-                                <div class="path-item"><input class="form-check-input path-cb" type="checkbox" value="ALL" id="c7"> <label class="text-warning fw-bold" for="c7">Tüm ev dizinleri</label></div>
+                                <div class="path-item"><input class="form-check-input path-cb" type="checkbox" value="ALL" id="c7"> <label for="c7">Tüm izinli dizinler</label></div>
                             </div>
-                        </div>
-                        <div class="mb-4">
+                        </fieldset>
+                        <div class="mb-3">
                             <label class="form-label fw-bold" for="m-custom-path">Özel dosya veya dizin yolu</label>
                             <div class="input-group">
                               <span class="input-group-text"><svg aria-hidden="true" focusable="false" class="pm-icon"><use href="/ui/ikonlar.svg#folder-open"></use></svg></span>
-                              <input type="text" id="m-custom-path" maxlength="255" class="form-control" placeholder="/ornek/dosya.pdf">
+                              <input type="text" id="m-custom-path" class="form-control" placeholder="/ornek/dosya.pdf" aria-describedby="scan-formats">
                             </div>
+                            <small class="text-muted" id="scan-formats">Yalnızca izinli dizinlerdeki PDF, DOCX, ODT ve TXT dosyaları taranır.</small>
                         </div>
-                        <div class="row g-3 mb-4">
+                        <div id="scan-feedback" class="text-danger mb-2" role="alert"></div>
+                        <div class="row g-2 mb-3">
                             <div class="col-md-8">
-                                <button id="m-start-btn" class="pm-button btn btn-primary btn-lg w-100 shadow" onclick="submitAction('start')">
-                                  <svg aria-hidden="true" focusable="false" class="pm-icon me-2 fs-4"><use href="/ui/ikonlar.svg#play"></use></svg> Analizi başlat
+                                <button id="m-start-btn" type="button" class="pm-button btn btn-primary btn-lg w-100 shadow" onclick="submitAction('start')">
+                                  <svg aria-hidden="true" focusable="false" class="pm-icon me-2 fs-4"><use href="/ui/ikonlar.svg#play"></use></svg> Taramayı başlat
                                 </button>
                             </div>
                             <div class="col-md-4">
                                 <button id="m-stop-btn" class="pm-button btn btn-outline-danger btn-lg w-100" onclick="submitAction('cancel')">Durdur</button>
                             </div>
+                        </div>
+                        <div id="m-scan-progress" class="mb-3 text-primary" role="status" hidden></div>
+                        <div id="m-scan-result" class="mb-3" role="status" aria-live="polite" hidden>
+                            <div class="fw-semibold mb-1">Son tarama sonucu</div>
+                            <div id="m-scan-summary"></div>
+                            <div id="m-scan-counts" class="small"></div>
                         </div>
                         <div class="row align-items-stretch">
                             <div class="col-md-8">
@@ -326,18 +295,32 @@
 <script>
 const byId = id => document.getElementById(id);
 const controls = byId("clientModal");
+const moduleRoot = "{% url 'reports-consolidated' %}";
 const modal = bootstrap.Modal.getOrCreateInstance(controls);
 const messages = new Map();
+const pendingRows = new WeakMap();
 const moduleChecks = [...document.querySelectorAll(".mod-cb")];
 const pathChecks = [...document.querySelectorAll(".path-cb")];
 const modeNames = {basic: "Temel", advanced: "Gelişmiş", hybrid: "Karma"};
-const paths = {MASAUSTU: "Masaüstü", BELGELER: "Belgeler", INDIRILENLER: "İndirilenler", ALL: "Tüm ev dizinleri", HOME: "Tüm ev dizinleri"};
+const paths = {MASAUSTU: "Masaüstü", BELGELER: "Belgeler", INDIRILENLER: "İndirilenler", ALL: "Tüm izinli dizinler", HOME: "Tüm izinli dizinler"};
 let selected = null;
 let timer;
 let refresh;
 let version = 0;
 let edited = false;
+let draftRevision = "";
+let savingTask = "";
 let busy = false;
+
+function syncTargets() {
+    const all = byId("c7").checked;
+    for (const input of pathChecks) {
+        if (input.value !== "ALL") input.disabled = all;
+    }
+    byId("m-custom-path").disabled = all;
+}
+
+byId("c7").addEventListener("change", syncTargets);
 
 function moduleCode() {
     return Number(byId("mod_kvkk").checked) + 2 * Number(byId("mod_rekabet").checked);
@@ -350,6 +333,7 @@ function syncModules() {
 }
 
 function fillSettings(data) {
+    draftRevision = data.settingsRevision;
     byId("m-active").value = data.active;
     byId("m-mode").value = data.mode;
     byId("mod_kvkk").checked = Boolean(Number(data.moduleCode) & 1);
@@ -370,6 +354,12 @@ for (const input of [...moduleChecks, byId("m-mode"), byId("m-active")]) {
     });
 }
 
+for (const item of controls.querySelectorAll(".path-item, .module-item")) {
+    item.addEventListener("click", event => {
+        if (!event.target.closest("label, input")) item.querySelector("input").click();
+    });
+}
+
 function renderLog() {
     const list = byId("m-terminal");
     const records = messages.get(selected.dataset.id) || [];
@@ -384,12 +374,12 @@ function renderLog() {
     list.scrollTop = list.scrollHeight;
 }
 
-function log(message, type = "info") {
-    const id = selected.dataset.id;
+function log(message, type = "info", button = selected) {
+    const id = button.dataset.id;
     const time = new Date().toLocaleTimeString("tr-TR");
     const records = messages.get(id) || [];
     messages.set(id, [...records, {text: time + " " + message, type}].slice(-50));
-    renderLog();
+    if (button === selected) renderLog();
 }
 
 function setBadge(node, text, style) {
@@ -398,17 +388,27 @@ function setBadge(node, text, style) {
 }
 
 function updateTimer() {
+    if (!selected) return;
     const start = Date.parse(selected.dataset.scanstart);
     const elapsed = selected.dataset.task && Number.isFinite(start) ? Math.max(0, Math.floor((Date.now() - start) / 1000)) : 0;
     const parts = [Math.floor(elapsed / 3600), Math.floor(elapsed / 60) % 60, elapsed % 60];
     byId("m-timer").textContent = parts.map(value => String(value).padStart(2, "0")).join(":");
 }
 
+function renderResult(data) {
+    const progress = byId("m-scan-progress");
+    progress.hidden = !data.task || data.status !== "Scanning" || !data.progress;
+    progress.textContent = progress.hidden ? "" : data.progress;
+    const result = byId("m-scan-result");
+    result.hidden = Boolean(data.task) || !data.summary;
+    result.dataset.state = data.status;
+    byId("m-scan-summary").textContent = result.hidden ? "" : data.summary;
+    byId("m-scan-counts").textContent = result.hidden ? "" : data.counts || "";
+}
+
 function renderState() {
     const data = selected.dataset;
-    const row = selected.closest("tr");
     const online = data.online === "true";
-    const active = data.active === "true";
     const running = Boolean(data.task);
     const registered = data.registered === "true";
     const pending = data.settingsStatus === "pending";
@@ -417,28 +417,30 @@ function renderState() {
     byId("m-join-display").textContent = data.jointime || "—";
     byId("m-last-scan").textContent = data.lastscan || "Henüz yok";
     byId("m-last-mode").textContent = modeNames[data.mode] || data.mode;
-    byId("m-last-path").textContent = data.path.split(",").map(path => paths[path] || path).join(", ");
-    for (const badge of [byId("m-status-badge-display"), row.querySelector("[data-connection]")]) {
-        setBadge(badge, online ? "Çevrimiçi" : "Çevrimdışı", online ? "bg-label-success" : "bg-label-secondary");
-    }
+    byId("m-last-path").textContent = data.path === "Desktop" ? "—" : data.path.split(",").map(path => paths[path] || path).join(", ");
+    setBadge(byId("m-status-badge-display"), online ? "Çevrimiçi" : "Çevrimdışı", online ? "bg-label-success" : "bg-label-secondary");
     const integrity = {fail: ["Bütünlük ihlali", "bg-label-danger"], ok: ["Bütünlük doğrulandı", "bg-label-success"], none: ["Bütünlük verisi yok", "bg-label-secondary"]};
     setBadge(byId("m-integrity-badge-slot"), ...integrity[data.integrity]);
-    setBadge(row.querySelector("[data-confirmed-active] .badge"), active ? "Aktif" : "Pasif", active ? "bg-label-success" : "bg-label-secondary");
-    row.querySelector("[data-scan-state]").textContent = data.statusLabel;
-    row.querySelector(".client-id-text").textContent = data.name;
     byId("m-off-alert").classList.toggle("d-none", online && registered);
     byId("m-off-alert").textContent = registered ? "Ajan çevrimdışı. Tarama için bağlantının kurulmasını bekleyin." : "Ajan merkeze kayıtlı değil.";
     byId("m-start-btn").disabled = busy || running || !registered || !online;
     byId("m-stop-btn").disabled = busy || !running || ["Cancelling", "Cancelled", "Finishing"].includes(data.status);
-    byId("save-agent-settings").disabled = busy || !registered || pending;
+    const conflict = edited && draftRevision !== data.settingsRevision;
+    byId("save-agent-settings").disabled = busy || !registered || pending || conflict;
+    byId("reload-agent-settings").hidden = !conflict;
+    if (conflict) byId("agent-settings-feedback").textContent = "Ajan ayarları değişti. Güncel ayarları yükleyin.";
     byId("delete-agent").disabled = busy || pending || running;
     byId("delete-agent").title = pending || running ? "Önce bekleyen işlemin tamamlanmasını bekleyin." : "";
+    renderResult(data);
     setBadge(byId("m-scan-status-text"), data.statusLabel, running || data.status === "Partial" ? "bg-label-warning" : data.status === "Failed" ? "bg-label-danger" : "bg-label-secondary");
     updateTimer();
 }
 
-function updateScan(client) {
-    Object.assign(selected.dataset, {
+function updateScan(client, button = selected) {
+    Object.assign(button.dataset, {
+        progress: client.scan_progress || "",
+        summary: client.last_scan_summary || "",
+        counts: client.scan_counts || "",
         task: client.active_task_id || "",
         status: client.current_status,
         statusLabel: client.status_label,
@@ -447,40 +449,93 @@ function updateScan(client) {
     });
 }
 
-function refreshState(client) {
-    const data = selected.dataset;
+function refreshState(client, button = selected) {
+    const data = button.dataset;
     const previousTask = data.task;
     const previousSettings = data.settingsStatus;
-    updateScan(client);
+    updateScan(client, button);
     Object.assign(data, {
         online: String(client.is_online), registered: String(Boolean(client.pmys_device_id)),
         name: client.display_name, integrity: client.integrity_status,
         lastscan: client.last_scan ? new Date(client.last_scan).toLocaleString("tr-TR", {timeZone: "Europe/Istanbul"}) : "",
         settingsStatus: client.settings_status, settingsFeedback: client.settings_feedback,
-        active: String(client.is_active), mode: client.scan_type, moduleCode: String(client.module_code)
+        settingsRevision: client.settings_revision,
+        active: String(client.is_active), mode: String(client.scan_type).toLowerCase(), moduleCode: String(client.module_code)
     });
-    const row = selected.closest("tr");
+    const row = button.closest("tr");
     row.querySelector("[data-username]").textContent = client.username || "Oturum yok";
     row.querySelector("[data-ip]").textContent = client.ip_address || "—";
     row.querySelector("[data-mac]").textContent = client.mac_address || "";
-    if (!edited) fillSettings(data);
-    if (previousSettings !== data.settingsStatus) byId("agent-settings-feedback").textContent = data.settingsFeedback;
     if (previousTask && !data.task) {
         const success = data.status === "Idle";
-        log(success ? "Tarama tamamlandı." : data.statusLabel, success ? "success" : data.status === "Failed" ? "danger" : "warn");
+        const type = success ? "success" : data.status === "Failed" ? "danger" : "warn";
+        log(success ? "Tarama tamamlandı." : data.statusLabel, type, button);
     }
+    setBadge(row.querySelector("[data-connection]"), client.is_online ? "Çevrimiçi" : "Çevrimdışı", client.is_online ? "bg-label-success" : "bg-label-secondary");
+    setBadge(row.querySelector("[data-confirmed-active] .badge"), client.is_active ? "Aktif" : "Pasif", client.is_active ? "bg-label-success" : "bg-label-secondary");
+    row.querySelector("[data-scan-state]").textContent = data.statusLabel;
+    row.querySelector(".client-id-text").textContent = data.name;
+    if (selected !== button) return;
+    if (savingTask && client.settings_task_id === savingTask) {
+        draftRevision = data.settingsRevision;
+        if (client.settings_status !== "pending") {
+            savingTask = "";
+            if (client.settings_status === "applied" && data.active === byId("m-active").value &&
+                data.mode === byId("m-mode").value && Number(data.moduleCode) === moduleCode()) edited = false;
+        }
+    }
+    if (!edited) fillSettings(data);
+    if (previousSettings !== data.settingsStatus) byId("agent-settings-feedback").textContent = data.settingsFeedback;
     renderState();
+}
+
+async function readState(button) {
+    const response = await fetch(moduleRoot + "client-info/" + encodeURIComponent(button.dataset.id) + "/", {
+        cache: "no-store",
+        signal: AbortSignal.timeout?.(15000)
+    });
+    if (response.status === 401) return {notice: "Oturumunuz sona erdi. Yeniden giriş yapın."};
+    if (response.status === 403) return {notice: "Bu ajanı görüntüleme yetkiniz yok."};
+    if (response.status === 404) return {notice: "Ajan kaydı bulunamadı. Listeyi yenileyin."};
+    if (!response.ok) throw new Error();
+    const data = await response.json();
+    if (!data.success || !data.client) throw new Error();
+    return data;
+}
+
+function followRow(button) {
+    if (!button || button === selected || !(button.dataset.task || button.dataset.settingsStatus === "pending")) return;
+    const timerId = setTimeout(async () => {
+        if (pendingRows.get(button) !== timerId || !button.isConnected) return;
+        try {
+            const data = await readState(button);
+            if (pendingRows.get(button) !== timerId || selected === button) return;
+            if (data.notice) {
+                pendingRows.delete(button);
+                button.closest("tr").querySelector("[data-scan-state]").textContent = data.notice;
+                return;
+            }
+            refreshState(data.client, button);
+        } catch {
+            if (pendingRows.get(button) !== timerId || selected === button) return;
+            button.closest("tr").querySelector("[data-scan-state]").textContent = "Durum yenilenemedi. Yeniden deneniyor.";
+        }
+        pendingRows.delete(button);
+        followRow(button);
+    }, 4000);
+    pendingRows.set(button, timerId);
 }
 
 async function watchState(token) {
     if (token !== version || !selected) return;
     try {
-        const response = await fetch("/client-info/" + encodeURIComponent(selected.dataset.id) + "/", {cache: "no-store"});
+        const data = await readState(selected);
         if (token !== version) return;
-        if (!response.ok) throw new Error();
-        const data = await response.json();
-        if (token !== version) return;
-        if (!data.success) throw new Error();
+        if (data.notice) {
+            byId("connection-feedback").textContent = data.notice;
+            for (const id of ["m-start-btn", "m-stop-btn", "save-agent-settings", "delete-agent"]) byId(id).disabled = true;
+            return;
+        }
         refreshState(data.client);
         byId("connection-feedback").textContent = "";
     } catch {
@@ -492,10 +547,15 @@ async function watchState(token) {
 }
 
 function openControlModal(button) {
+    clearTimeout(pendingRows.get(button));
+    pendingRows.delete(button);
     selected = button;
     edited = busy = false;
+    savingTask = "";
+    byId("scan-feedback").textContent = "";
     byId("m-custom-path").value = "";
     for (const input of pathChecks) input.checked = input.defaultChecked;
+    syncTargets();
     byId("agent-settings-feedback").textContent = button.dataset.settingsFeedback;
     byId("connection-feedback").textContent = "";
     for (const link of controls.querySelectorAll("[data-report]")) {
@@ -511,12 +571,29 @@ function openControlModal(button) {
     watchState(++version);
 }
 
+controls.addEventListener("hide.bs.modal", event => {
+    if (busy) event.preventDefault();
+});
+
 controls.addEventListener("hidden.bs.modal", () => {
     version++;
     clearTimeout(refresh);
     clearInterval(timer);
-    selected?.focus();
+    const button = selected;
     selected = null;
+    button?.focus();
+    previousRows = "";
+    followRow(button);
+    if (!button?.dataset.task && button?.dataset.settingsStatus !== "pending") refreshClients();
+});
+
+byId("reload-agent-settings").addEventListener("click", () => {
+    if (!selected || busy) return;
+    edited = false;
+    savingTask = "";
+    fillSettings(selected.dataset);
+    byId("agent-settings-feedback").textContent = selected.dataset.settingsFeedback;
+    renderState();
 });
 
 async function submitAction(action) {
@@ -524,29 +601,41 @@ async function submitAction(action) {
     const id = selected.dataset.id;
     const settings = action === "settings";
     const feedback = byId("agent-settings-feedback");
+    const scanFeedback = byId("scan-feedback");
+    scanFeedback.textContent = "";
     const notice = message => {
         if (settings || action === "delete") feedback.textContent = message;
-        else log(message, "danger");
+        else {
+            scanFeedback.textContent = message;
+            log(message, "danger");
+        }
     };
     const code = moduleCode();
     if ((settings || action === "start") && !code) return notice("Bir değerlendirme kapsamı seçin.");
-    let url = "/update-client-scan/";
+    let url = "{% url 'update-client-scan' %}";
     let payload = {client_id: id, action};
     if (settings) {
-        url = "/clients/";
-        payload = {client_id: id, scan_type: byId("m-mode").value, module_code: code, is_active: byId("m-active").value === "true"};
+        url = "{% url 'clients-page' %}";
+        payload = {
+            client_id: id, scan_type: byId("m-mode").value, module_code: code,
+            is_active: byId("m-active").value === "true", expected_revision: draftRevision
+        };
+    } else if (action === "cancel") {
+        payload.task_id = selected.dataset.task;
     } else if (action === "start") {
-        const targets = pathChecks.filter(input => input.checked).map(input => input.value);
-        const custom = byId("m-custom-path").value.trim();
-        if (custom && (!custom.startsWith("/") || custom.includes(",") || custom.split("/").includes(".."))) {
+        const targets = pathChecks.filter(input => input.checked && !input.disabled).map(input => input.value);
+        const custom = byId("m-custom-path").disabled ? "" : byId("m-custom-path").value.trim();
+        if (custom && (!custom.startsWith("/") || /[,\x00-\x1f]/.test(custom) || custom.split("/").includes("..") || !custom.split("/").some(part => part && part !== "."))) {
             return notice("Özel hedef için / ile başlayan tek bir dosya veya dizin yolu girin.");
         }
-        if (custom) targets.push(custom);
+        if (custom && !targets.includes(custom)) targets.push(custom);
         if (!targets.length) return notice("Taranacak bir dosya veya dizin seçin.");
-        Object.assign(payload, {path: targets.join(","), scan_type: byId("m-mode").value, module_code: code});
+        const path = targets.join(",");
+        if (Array.from(path).length > 255) return notice("Seçilen yolların toplamı 255 karakteri aşamaz.");
+        Object.assign(payload, {path, scan_type: byId("m-mode").value, module_code: code});
     } else if (action === "delete") {
         if (!confirm(selected.dataset.name + " cihazının uyumluluk kaydı ve bulguları silinsin mi? Ajan yeniden bağlanırsa kayıt tekrar oluşur.")) return;
-        url = "/delete-client/" + encodeURIComponent(id) + "/";
+        url = moduleRoot + "delete-client/" + encodeURIComponent(id) + "/";
     }
     busy = true;
     const token = ++version;
@@ -555,22 +644,31 @@ async function submitAction(action) {
     try {
         const response = await fetch(url, {
             method: "POST", headers: {"Content-Type": "application/json", "X-CSRFToken": "{{ csrf_token }}"},
-            body: JSON.stringify(payload)
+            body: JSON.stringify(payload),
+            signal: AbortSignal.timeout?.(30000)
         });
-        const data = await response.json();
         if (token !== version) return;
-        if (!response.ok || !data.success) return notice(data.message || "İşlem tamamlanamadı.");
+        const data = await response.json().catch(() => null);
+        if (token !== version) return;
+        if (!response.ok || !data?.success) {
+            const detail = [data?.message, data?.detail].find(value => typeof value === "string" && value.trim());
+            if (response.status === 401) return notice("Oturumunuz sona erdi. Yeniden giriş yapın.");
+            if (detail) return notice(detail);
+            throw new Error();
+        }
         if (action === "delete") {
             version++;
             location.reload();
             return;
         }
         if (settings) {
+            savingTask = data.task_id;
             selected.dataset.settingsStatus = "pending";
             selected.dataset.settingsFeedback = data.message;
             feedback.textContent = data.message;
         } else {
             updateScan(data.scan);
+            selected.closest("tr").querySelector("[data-scan-state]").textContent = selected.dataset.statusLabel;
             log(data.message);
         }
     } catch {
@@ -584,10 +682,64 @@ async function submitAction(action) {
     }
 }
 
-for (const button of document.querySelectorAll("[data-agent-controls]")) {
-    button.addEventListener("click", () => openControlModal(button));
-    button.disabled = false;
+const table = document.querySelector(".pm-device-table");
+const listFeedback = byId("agent-list-feedback");
+const search = document.querySelector('input[data-pm-filter]');
+let refreshing = false;
+let previousRows = table.tBodies[0].innerHTML;
+
+function enableRows(focusId) {
+    const buttons = table.querySelectorAll("[data-agent-controls]");
+    byId("agent-count").textContent = buttons.length + " ajan";
+    for (const button of buttons) {
+        button.disabled = false;
+        followRow(button);
+        if (button.dataset.id === focusId) button.focus({preventScroll: true});
+    }
 }
+
+async function refreshClients() {
+    if (refreshing || selected || document.hidden) return;
+    const token = version;
+    refreshing = true;
+    try {
+        const response = await fetch("{% url 'clients-page' %}?list=1", {
+            cache: "no-store", signal: AbortSignal.timeout?.(15000)
+        });
+        if (!response.ok) throw new Error();
+        const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+        const body = doc.querySelector(".pm-device-table tbody");
+        if (!body) throw new Error();
+        if (token !== version || selected) return;
+        listFeedback.hidden = true;
+        if (body.innerHTML === previousRows) return;
+        previousRows = body.innerHTML;
+        const focusId = document.activeElement?.closest("[data-agent-controls]")?.dataset.id;
+        for (const button of table.querySelectorAll("[data-agent-controls]")) {
+            clearTimeout(pendingRows.get(button));
+            pendingRows.delete(button);
+        }
+        table.tBodies[0].replaceWith(body);
+        search.dispatchEvent(new Event("input"));
+        enableRows(focusId);
+    } catch {
+        if (token !== version) return;
+        listFeedback.textContent = "Ajan listesi güncellenemedi. Bağlantı yeniden denenecek.";
+        listFeedback.hidden = false;
+    } finally {
+        refreshing = false;
+    }
+}
+
+table.addEventListener("click", event => {
+    const button = event.target.closest("[data-agent-controls]");
+    if (button && !selected) openControlModal(button);
+});
+enableRows();
+window.addEventListener("online", refreshClients);
+window.addEventListener("pageshow", event => { if (event.persisted) refreshClients(); });
+document.addEventListener("visibilitychange", refreshClients);
+setInterval(refreshClients, 15000);
 </script>
 </body>
 </html>

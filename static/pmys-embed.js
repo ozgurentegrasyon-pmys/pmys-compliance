@@ -5,13 +5,13 @@
     const parentRoot = window.parent.document.documentElement;
     const updateTheme = () => {
       const preference = window.parent === window ? localStorage.getItem("theme") : null;
-      const dark = window.parent !== window ? parentRoot.classList.contains("dark")
-        : preference === "dark" || (preference !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      const dark =
+        window.parent !== window
+          ? parentRoot.classList.contains("dark")
+          : preference === "dark" ||
+            (preference !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
       document.documentElement.classList.toggle("dark", dark);
-      document.documentElement.setAttribute(
-        "data-bs-theme",
-        dark ? "dark" : "light",
-      );
+      document.documentElement.setAttribute("data-bs-theme", dark ? "dark" : "light");
     };
     updateTheme();
     if (window.parent === window) {
@@ -32,19 +32,21 @@
       session = originalFetch("/api/auth/me", {
         credentials: "same-origin",
         cache: "no-store",
-      }).then(async response => {
-        if (!response.ok) throw Error("PMYS oturumu doğrulanamadı.");
-        const user = await response.json();
-        if (!user.csrf) throw Error("Oturum bilgisi eksik.");
-        return user;
-      }).catch(error => {
-        session = null;
-        throw error;
-      });
+      })
+        .then(async (response) => {
+          if (!response.ok) throw Error("PMYS oturumu doğrulanamadı.");
+          const user = await response.json();
+          if (!user.csrf) throw Error("Oturum bilgisi eksik.");
+          return user;
+        })
+        .catch((error) => {
+          session = null;
+          throw error;
+        });
     }
     return session;
   }
-  window.addEventListener("pageshow", event => {
+  window.addEventListener("pageshow", (event) => {
     if (event.persisted) session = null;
   });
   document.addEventListener("visibilitychange", () => {
@@ -100,9 +102,13 @@
       .then((user) => {
         if (new URL(this.pmysUrl).origin === window.location.origin)
           this.setRequestHeader("X-PMYS-CSRF", user.csrf);
-        this.addEventListener("loadend", () => {
-          if (this.status === 401 || this.status === 403) session = null;
-        }, {once: true});
+        this.addEventListener(
+          "loadend",
+          () => {
+            if (this.status === 401 || this.status === 403) session = null;
+          },
+          { once: true },
+        );
         originalSend.call(this, body);
       })
       .catch(() => this.dispatchEvent(new Event("error")));
@@ -117,7 +123,8 @@ document.addEventListener("DOMContentLoaded", () => {
     message.hidden = true;
     const list = document.querySelector(input.dataset.pmFilter)?.closest("table, .list-group");
     (list || input.closest(".input-group") || input).after(message);
-    const normalize = value => value.toLocaleLowerCase("tr-TR").replaceAll("ı", "i").normalize("NFD").replace(/\p{M}/gu, "");
+    const normalize = (value) =>
+      value.toLocaleLowerCase("tr-TR").replaceAll("ı", "i").normalize("NFD").replace(/\p{M}/gu, "");
     input.addEventListener("input", () => {
       const query = normalize(input.value.trim());
       let found = false;

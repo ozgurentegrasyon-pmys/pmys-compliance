@@ -1,6 +1,11 @@
+import datetime
+import json
+from hashlib import sha256
+
 from django.db import models
 from django.utils import timezone
-import datetime
+
+from .templatetags.agent_labels import agent_status
 
 
 class Client(models.Model):
@@ -23,6 +28,17 @@ class Client(models.Model):
     scan_path = models.CharField(max_length=255, default="Desktop")
     scan_start_time = models.DateTimeField(null=True, blank=True)
     scan_mode = models.CharField(default="kvkk", max_length=100)
+    scan_progress = models.CharField(max_length=180, blank=True, default="")
+    last_scan_summary = models.CharField(max_length=300, blank=True, default="")
+    last_scan_files = models.PositiveIntegerField(null=True, blank=True)
+    last_scan_findings = models.PositiveIntegerField(null=True, blank=True)
+    last_scan_errors = models.PositiveIntegerField(null=True, blank=True)
+
+    @property
+    def status_label(self):
+        if self.current_status == "Idle" and self.last_scan:
+            return agent_status("Completed")
+        return agent_status(self.current_status)
 
     @property
     def display_name(self):
@@ -35,6 +51,30 @@ class Client(models.Model):
     @property
     def is_online(self):
         return self.last_request_time is not None and self.last_request_time > self.online_cutoff()
+
+    @property
+    def settings_revision(self):
+        values = (
+            self.client_id,
+            str(self.pmys_device_id),
+            self.settings_task_id,
+            self.settings_status,
+            self.is_active,
+            self.scan_type,
+            self.module_code,
+        )
+        return sha256(json.dumps(values).encode()).hexdigest()
+
+    @property
+    def scan_counts(self):
+        counts = (
+            (self.last_scan_files, "dosya"),
+            (self.last_scan_findings, "bulgu"),
+            (self.last_scan_errors, "hata"),
+        )
+        return " · ".join(
+            f"{value:,} {label}".replace(",", ".") for value, label in counts if value is not None
+        )
 
     @property
     def settings_feedback(self):

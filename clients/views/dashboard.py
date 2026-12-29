@@ -32,7 +32,9 @@ def dashboard_view(request, **kwargs):
         total_violations=Count("pk"),
         recent=Count("pk", filter=Q(detected_at__gte=last_24h)),
     )
-    stats["online_clients"] = Client.objects.filter(last_request_time__gt=Client.online_cutoff()).count()
+    stats["online_clients"] = Client.objects.filter(
+        last_request_time__gt=Client.online_cutoff()
+    ).count()
     agents = Client.objects.annotate(violation_count=Count("violations")).order_by(
         "hostname", "client_id"
     )
@@ -44,7 +46,9 @@ def dashboard_view(request, **kwargs):
     remaining = stats["total_violations"] - sum(item["count"] for item in distribution)
     if remaining > 0:
         distribution.append({"pii_type": "Diğer", "count": remaining})
-    top_violators = list(agents.filter(violation_count__gt=0).order_by("-violation_count", "pk")[:10])
+    top_violators = list(
+        agents.filter(violation_count__gt=0).order_by("-violation_count", "pk")[:10]
+    )
     risk_stats = risk_counts(Violation.objects.all())
     context = {
         "total_clients_count": total_clients,
@@ -60,7 +64,9 @@ def dashboard_view(request, **kwargs):
         },
         "risk_distribution": distribution,
         "risk_stats": risk_stats,
-        "recent_logs": Client.objects.filter(last_scan__isnull=False).order_by("-last_scan", "pk")[:5],
+        "recent_logs": Client.objects.filter(last_scan__isnull=False).order_by("-last_scan", "pk")[
+            :5
+        ],
         "recent_detailed_violations": Violation.objects.select_related("client").order_by(
             "-detected_at", "-pk"
         )[:5],

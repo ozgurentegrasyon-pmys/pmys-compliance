@@ -25,9 +25,7 @@ urlpatterns = [
     ),
     path("client-info/<str:client_id>/", agents.client_info),
     path("reports/", reports.reports_page, {"module": "kvkk"}, name="reports-page"),
-    path(
-        "competition/", reports.reports_page, {"module": "rekabet"}, name="competition-page"
-    ),
+    path("competition/", reports.reports_page, {"module": "rekabet"}, name="competition-page"),
     path(
         "reports-consolidated/",
         dashboard.dashboard_view,

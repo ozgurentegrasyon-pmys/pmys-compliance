@@ -1,3 +1,6 @@
+import json
+from hashlib import sha256
+
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Max, Q
 from django.http import HttpResponse, JsonResponse
@@ -15,6 +18,26 @@ from .logs import get_client_ip
 
 REPORT_CATEGORIES = {"kvkk": ("with_kvkk", 1), "rekabet": ("with_rekabet", 2)}
 RISK_LEVELS = ((70, "Kritik"), (50, "Yüksek"), (20, "Orta"), (0, "Düşük"))
+
+
+FINDING_FIELDS = (
+    "method",
+    "risk_score",
+    "law_category",
+    "explanation",
+    "scan_mode",
+    "pii_type",
+    "detected_at",
+    "module_code",
+)
+
+
+def file_revision(findings):
+    digest = sha256()
+    for finding in findings:
+        values = [finding.pk, *(getattr(finding, field) for field in FINDING_FIELDS)]
+        digest.update(json.dumps(values, default=str, separators=(",", ":")).encode())
+    return digest.hexdigest()
 
 
 def risk_level(score):
@@ -82,8 +105,10 @@ def reports_page(request, module=None):
     if module_type not in REPORT_CATEGORIES:
         return JsonResponse({"error": "Geçersiz rapor modülü."}, status=400)
     template_name = "reports-page.html" if module_type == "kvkk" else "reports-rekabet.html"
+    category = category_filter(module_type, "violations__")
     agents = Client.objects.annotate(
-        violation_count=Count("violations", filter=category_filter(module_type, "violations__"))
+        violation_count=Count("violations", filter=category),
+        latest_finding=Max("violations__pk", filter=category),
     ).order_by("-violation_count", "hostname", "client_id")
     counts = risk_counts(Violation.objects.filter(category_filter(module_type)))
     context = {
@@ -108,9 +133,12 @@ def generate_pdf_report(request):
     client_id = request.GET.get("client_id")
     file_path = request.GET.get("file_path")
     module_type = request.GET.get("module", "all")
+    revision = request.GET.get("revision")
+    if revision is not None and not file_path:
+        return JsonResponse({"error": "Bulgu sürümü için dosya seçin."}, status=400)
     if mode not in {"full", "agents"} or module_type not in {"all", "kvkk", "rekabet"}:
         return JsonResponse({"error": "Rapor türü veya modül geçersiz."}, status=400)
-    if client_id == "" or file_path == "" or (file_path and mode == "agents"):
+    if client_id == "" or file_path == "" or (file_path and (mode == "agents" or not client_id)):
         return JsonResponse({"error": "Rapor kapsamı geçersiz."}, status=400)
     if client_id and not Client.objects.filter(client_id=client_id).exists():
         return JsonResponse({"error": "Cihaz bulunamadı."}, status=404)
@@ -133,8 +161,17 @@ def generate_pdf_report(request):
         violations = Violation.objects.select_related("client").filter(category_filter(module_type))
         if client_id:
             violations = violations.filter(client__client_id=client_id)
+        violations = violations.defer("raw_response").order_by("-detected_at", "-pk")
         if file_path:
-            violations = violations.filter(file_path=file_path)
+            records = list(violations.filter(file_path=file_path))
+            if not records:
+                return JsonResponse({"error": "Bu dosyada artık bulgu yok."}, status=404)
+            if revision is not None and file_revision(records) != revision:
+                return JsonResponse(
+                    {"error": "Dosyanın bulguları değişti. Ayrıntıları yenileyin."}, status=409
+                )
+        else:
+            records = violations.iterator(chunk_size=500)
         headers = ["Tarih", "Ajan", "Dosya yolu", "Risk", "Bulgu ve açıklama"]
         rows = (
             (
@@ -144,7 +181,7 @@ def generate_pdf_report(request):
                 risk_level(v.risk_score),
                 f"[{v.pii_type}] {v.explanation or ''}",
             )
-            for v in violations.order_by("-detected_at", "-pk").iterator(chunk_size=500)
+            for v in records
         )
         widths = [62, 103, 150, 60, 290]
     response = HttpResponse(content_type="application/pdf")
@@ -191,17 +228,10 @@ def violation_detail_api(request):
     query = Violation.objects.filter(
         category_filter(module_type), client=client, file_path=file_path
     )
-    details = query.order_by("-detected_at", "-pk").values(
-        "method",
-        "risk_score",
-        "law_category",
-        "explanation",
-        "scan_mode",
-        "pii_type",
-        "detected_at",
-        "module_code",
-    )
-    violations_list = list(details)
+    records = list(query.order_by("-detected_at", "-pk").only(*FINDING_FIELDS))
+    violations_list = [
+        {field: getattr(record, field) for field in FINDING_FIELDS} for record in records
+    ]
     for v in violations_list:
         v["risk_level"] = risk_level(v["risk_score"])
         v["module_label"] = {"with_kvkk": "KVKK", "with_rekabet": "REKABET"}.get(
@@ -221,5 +251,6 @@ def violation_detail_api(request):
                 "selected_module": module_type,
             },
             "violations": violations_list,
+            "revision": file_revision(records),
         }
     )
